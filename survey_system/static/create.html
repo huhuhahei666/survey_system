@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>创建问卷 - 问卷系统</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <style>
+        .question-editor {
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 20px;
+            margin: 20px 0;
+            position: relative;
+        }
+        
+        .question-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        
+        .question-number {
+            font-weight: bold;
+            color: #007bff;
+        }
+        
+        .delete-btn {
+            background: #dc3545;
+            padding: 5px 10px;
+        }
+        
+        .delete-btn:hover {
+            background: #c82333;
+        }
+        
+        .question-type {
+            width: 150px;
+            margin-right: 10px;
+        }
+        
+        .question-title {
+            width: calc(100% - 170px);
+            margin-right: 10px;
+        }
+        
+        .options-container {
+            margin: 15px 0;
+            padding-left: 20px;
+        }
+        
+        .option-item {
+            display: flex;
+            align-items: center;
+            margin: 10px 0;
+        }
+        
+        .option-value {
+            width: 100px;
+            margin-right: 10px;
+        }
+        
+        .option-text {
+            flex: 1;
+            margin-right: 10px;
+        }
+        
+        .add-option-btn {
+            background: #28a745;
+            margin-top: 10px;
+        }
+        
+        .validation-section {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 4px;
+            margin: 15px 0;
+        }
+        
+        .validation-section h4 {
+            margin-bottom: 10px;
+            color: #555;
+        }
+        
+        .logic-section {
+            background: #fff3cd;
+            padding: 15px;
+            border-radius: 4px;
+            margin: 15px 0;
+        }
+        
+        .logic-rule {
+            display: flex;
+            align-items: center;
+            margin: 10px 0;
+            gap: 10px;
+        }
+        
+        .btn-group {
+            margin-top: 20px;
+            text-align: center;
+        }
+        
+        .save-btn {
+            background: #28a745;
+            font-size: 16px;
+            padding: 12px 30px;
+        }
+        
+        .back-btn {
+            background: #6c757d;
+        }
+        
+        .required-checkbox {
+            margin-left: 15px;
+        }
+        
+        .preview {
+            background: #e9ecef;
+            padding: 10px;
+            border-radius: 4px;
+            margin-top: 10px;
+            font-size: 12px;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📝 编辑问卷</h1>
+        
+        <!-- 问卷基本信息 -->
+        <div class="survey-info">
+            <h2 id="survey-title">加载中...</h2>
+            <p id="survey-desc"></p>
+        </div>
+        
+        <!-- 添加题目按钮 -->
+        <div class="btn-group">
+            <button onclick="addQuestion('single')">➕ 添加单选题</button>
+            <button onclick="addQuestion('multiple')">🔘 添加多选题</button>
+            <button onclick="addQuestion('text')">📝 添加文本填空</button>
+            <button onclick="addQuestion('number')">🔢 添加数字填空</button>
+        </div>
+        
+        <!-- 题目列表容器 -->
+        <div id="questions-container"></div>
+        
+        <!-- 保存按钮 -->
+        <div class="btn-group">
+            <button class="save-btn" onclick="saveAllQuestions()">💾 保存所有题目</button>
+            <button id="publish-btn" onclick="publishSurvey()" style="background: #007bff; color: white;">🚀 立即发布</button>
+            <button class="back-btn" onclick="goBack()">← 返回首页</button>
+        </div>
+    </div>
+    
+    <script>
+        let surveyId = null;
+        let surveyData = null;
+        let questions = [];
+        
+        // 获取URL参数
+        function getUrlParams() {
+            const params = new URLSearchParams(window.location.search);
+            surveyId = params.get('id');
+        }
+        
+        // 加载问卷信息
+        async function loadSurvey() {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                window.location.href = '/';
+                return;
+            }
+            try {
+                const res = await fetch(`/api/surveys/${surveyId}`, {
+                    headers: {'Authorization': `Bearer ${token}`}
+                });
+                
+                if (res.ok) {
+                    surveyData = await res.json();
+                    document.getElementById('survey-title').textContent = surveyData.title;
+                    document.getElementById('survey-desc').textContent = surveyData.description;
+
+                    if (surveyData.is_published && !surveyData.is_active) {
+                        const publishBtn = document.getElementById('publish-btn');
+                        publishBtn.textContent = "❌ 已停止收集";
+                        publishBtn.disabled = true;
+                        publishBtn.style.background = "#666";
+              
+                    }
+                }
+                
+                // 加载已有题目
+                await loadQuestions();
+            } catch (error) {
+                console.error('加载失败:', error);
+            }
+        }
+        
+        // 加载已有题目
+        async function loadQuestions() {
+            const token = localStorage.getItem('token');
+            
+            try {
+                const res = await fetch(`/api/surveys/${surveyId}/questions`, {
+                    headers: {'Authorization': `Bearer ${token}`}
+                });
+                
+                if (res.ok) {
+                    questions = await res.json();
+                    renderQuestions();
+                }
+            } catch (error) {
+                console.error('加载题目失败:', error);
+            }
+        }
+        
+        // 渲染所有题目
+        function renderQuestions() {
+            const container = document.getElementById('questions-container');
+            container.innerHTML = '';
+            
+            questions.sort((a, b) => a.question_order - b.question_order);
+            
+            questions.forEach((q, index) => {
+                renderQuestion(q, index + 1);
+            });
+        }
+        
+        // 渲染单个题目
+        function renderQuestion(question, order) {
+            const container = document.getElementById('questions-container');
+            const div = document.createElement('div');
+            div.className = 'question-editor';
+            div.id = `question-${question.id || question._id}`;
+            
+            let typeText = '';
+            switch(question.type) {
+                case 'single': typeText = '单选题'; break;
+                case 'multiple': typeText = '多选题'; break;
+                case 'text': typeText = '文本填空'; break;
+                case 'number': typeText = '数字填空'; break;
+            }
+            
+            div.innerHTML = `
+                <div class="question-header">
+                    <span class="question-number">题目 ${order}</span>
+                    <div>
+                        <span style="color: #666;">${typeText}</span>
+                        <label class="required-checkbox">
+                            <input type="checkbox" ${question.is_required ? 'checked' : ''} 
+                                   onchange="updateRequired('${question.id || question._id}', this.checked)">
+                            必答
+                        </label>
+                        <button class="delete-btn" onclick="deleteQuestion('${question.id || question._id}')">删除</button>
+                    </div>
+                </div>
+                <input type="text" class="question-title" 
+                       value="${escapeHtml(question.title)}" 
+                       placeholder="请输入题目内容"
+                       onchange="updateTitle('${question.id || question._id}', this.value)">
+                
+                <div id="options-${question.id || question._id}"></div>
+                <div class="validation-section" id="validation-${question.id || question._id}"></div>
+                <div class="logic-section" id="logic-${question.id || question._id}"></div>
+                <div class="preview">预览: ${getPreview(question)}</div>
+            `;
+            
+            container.appendChild(div);
+            
+            // 渲染选项（单选/多选）
+            if (question.type === 'single' || question.type === 'multiple') {
+                renderOptions(question);
+            }
+            
+            // 渲染验证规则
+            renderValidation(question);
+            
+            // 渲染跳转逻辑
+            renderLogic(question);
+        }
+        
+        // 渲染选项
+        function renderOptions(question) {
+            const container = document.getElementById(`options-${question.id || question._id}`);
+            if (!container) return;
+            
+            const options = question.options || [];
+            
+            let html = '<div class="options-container"><strong>选项：</strong>';
+            options.forEach((opt, idx) => {
+                html += `
+                    <div class="option-item">
+                        <input type="text" class="option-value" value="${escapeHtml(opt.value)}" 
+                               placeholder="选项值" onchange="updateOption('${question.id || question._id}', ${idx}, 'value', this.value)">
+                        <input type="text" class="option-text" value="${escapeHtml(opt.text)}" 
+                               placeholder="选项文本" onchange="updateOption('${question.id || question._id}', ${idx}, 'text', this.value)">
+                        <button onclick="removeOption('${question.id || question._id}', ${idx})">删除</button>
+                    </div>
+                `;
+            });
+            html += `<button class="add-option-btn" onclick="addOption('${question.id || question._id}')">+ 添加选项</button></div>`;
+            container.innerHTML = html;
+        }
+        
+        // 渲染验证规则
+        function renderValidation(question) {
+            const container = document.getElementById(`validation-${question.id || question._id}`);
+            if (!container) return;
+            
+            let html = '<h4>📋 验证规则</h4>';
+            
+            if (question.type === 'multiple') {
+                const val = question.validation || {};
+                html += `
+                    <label>最少选择: <input type="number" id="min-${question.id}" value="${val.min_choices || ''}" 
+                               onchange="updateValidation('${question.id || question._id}', 'min_choices', this.value)"></label>
+                    <label>最多选择: <input type="number" id="max-${question.id}" value="${val.max_choices || ''}" 
+                               onchange="updateValidation('${question.id || question._id}', 'max_choices', this.value)"></label>
+                    <label>必须选择: <input type="number" id="exact-${question.id}" value="${val.exact_choices || ''}" 
+                               onchange="updateValidation('${question.id || question._id}', 'exact_choices', this.value)"></label>
+                `;
+            } else if (question.type === 'text') {
+                const val = question.validation || {};
+                html += `
+                    <label>最少字数: <input type="number" id="min-${question.id}" value="${val.min_length || ''}" 
+                               onchange="updateValidation('${question.id || question._id}', 'min_length', this.value)"></label>
+                    <label>最多字数: <input type="number" id="max-${question.id}" value="${val.max_length || ''}" 
+                               onchange="updateValidation('${question.id || question._id}', 'max_length', this.value)"></label>
+                `;
+            } else if (question.type === 'number') {
+                const val = question.validation || {};
+                html += `
+                    <label>最小值: <input type="number" id="min-${question.id}" value="${val.min_value || ''}" 
+                               onchange="updateValidation('${question.id || question._id}', 'min_value', this.value)"></label>
+                    <label>最大值: <input type="number" id="max-${question.id}" value="${val.max_value || ''}" 
+                               onchange="updateValidation('${question.id || question._id}', 'max_value', this.value)"></label>
+                    <label>
+                        <input type="checkbox" ${val.must_be_integer ? 'checked' : ''} 
+                               onchange="updateValidation('${question.id || question._id}', 'must_be_integer', this.checked)">
+                        必须是整数
+                    </label>
+                `;
+            }
+            
+            container.innerHTML = html;
+        }
+        
+        // 渲染跳转逻辑
+        function renderLogic(question) {
+           const container = document.getElementById(`logic-${question.id || question._id}`);
+           // 文本填空不支持跳转，直接跳过
+           if (!container || question.type === 'text') return;
+           
+           const rules = question.logic_rules || [];
+           let html = '<h4>🔀 跳转逻辑（根据回答跳转到指定题目）</h4>';
+           
+           rules.forEach((rule, idx) => {
+               // 确保 rule 包含必要的字段，赋予默认值防止报错
+               const condType = rule.condition_type || (question.type === 'number' ? 'number' : 'option');
+               const op = rule.operator || '==';
+               const condValue = rule.conditions || '';
+        
+               html += `<div class="logic-rule"><span>如果回答</span>`;
+        
+               if (question.type === 'number') {
+                   // --- 数字题跳转 UI ---
+                   html += `
+                       <select onchange="updateLogicRule('${question.id || question._id}', ${idx}, 'operator', this.value)">
+                           <option value="==" ${op === '==' ? 'selected' : ''}>等于</option>
+                           <option value=">" ${op === '>' ? 'selected' : ''}>大于</option>
+                           <option value="<" ${op === '<' ? 'selected' : ''}>小于</option>
+                           <option value=">=" ${op === '>=' ? 'selected' : ''}>大于等于</option>
+                           <option value="<=" ${op === '<=' ? 'selected' : ''}>小于等于</option>
+                       </select>
+                       <input type="number" placeholder="数值" value="${condValue}" style="width: 80px;"
+                              onchange="updateLogicRule('${question.id || question._id}', ${idx}, 'conditions', this.value)">
+                   `;
+               } else {
+                   // --- 选择题跳转 UI (单选/多选) ---
+                   html += `
+                       <select onchange="updateLogicRule('${question.id || question._id}', ${idx}, 'conditions', this.value)">
+                           ${renderOptionSelect(question.options, condValue)}
+                       </select>
+                       <input type="hidden" value="==" onchange="updateLogicRule('${question.id || question._id}', ${idx}, 'operator', '==')">
+                   `;
+               }
+        
+               html += `
+                       <span>则跳转到第</span>
+                       <input type="number" value="${rule.target}" style="width: 60px;" 
+                              onchange="updateLogicRule('${question.id || question._id}', ${idx}, 'target', this.value)">
+                       <span>题</span>
+                       <button class="delete-btn" style="padding: 2px 8px;" onclick="removeLogicRule('${question.id || question._id}', ${idx})">删除</button>
+                   </div>
+               `;
+           });
+        
+           html += `<button onclick="addLogicRule('${question.id || question._id}')">+ 添加跳转规则</button>`;
+           container.innerHTML = html;
+        }
+        
+        function renderOptionSelect(options, selectedValue) {
+            let html = '<option value="">无跳转</option>';
+            (options || []).forEach(opt => {
+                const selected = selectedValue === opt.value ? 'selected' : '';
+                html += `<option value="${opt.value}" ${selected}>${opt.text}</option>`;
+            });
+            return html;
+        }
+        
+        function getPreview(question) {
+            if (question.type === 'single') {
+                return '示例: ' + (question.options || []).map(o => o.text).join(' | ');
+            } else if (question.type === 'multiple') {
+                return '示例: ' + (question.options || []).map(o => o.text).join(' | ');
+            } else if (question.type === 'text') {
+                return '示例: 文本输入框';
+            } else if (question.type === 'number') {
+                return '示例: 数字输入框';
+            }
+            return '';
+        }
+        
+        // 添加新题目
+        function addQuestion(type) {
+            const newQuestion = {
+                id: 'temp_' + Date.now(),
+                question_order: questions.length + 1,
+                type: type,
+                title: '新题目',
+                is_required: false,
+                options: type === 'single' || type === 'multiple' ? [] : undefined,
+                validation: {},
+                logic_rules: []
+            };
+            
+            questions.push(newQuestion);
+            renderQuestions();
+        }
+        
+        // 更新题目标题
+        function updateTitle(questionId, title) {
+            const q = questions.find(q => (q.id || q._id) === questionId);
+            if (q) q.title = title;
+        }
+        
+        // 更新必答
+        function updateRequired(questionId, required) {
+            const q = questions.find(q => (q.id || q._id) === questionId);
+            if (q) q.is_required = required;
+        }
+        
+        // 更新选项
+        function updateOption(questionId, index, field, value) {
+            const q = questions.find(q => (q.id || q._id) === questionId);
+            if (q && q.options) {
+                if (!q.options[index]) q.options[index] = {value: '', text: ''};
+                q.options[index][field] = value;
+            }
+        }
+        
+        // 添加选项
+        function addOption(questionId) {
+            const q = questions.find(q => (q.id || q._id) === questionId);
+            if (q && q.options) {
+                const newIndex = q.options.length;
+                q.options.push({value: `opt_${newIndex + 1}`, text: `选项 ${newIndex + 1}`});
+                renderQuestions();
+            }
+        }
+        
+        // 删除选项
+        function removeOption(questionId, index) {
+            const q = questions.find(q => (q.id || q._id) === questionId);
+            if (q && q.options) {
+                q.options.splice(index, 1);
+                renderQuestions();
+            }
+        }
+        
+        // 更新验证规则
+        function updateValidation(questionId, field, value) {
+            const q = questions.find(q => (q.id || q._id) === questionId);
+            if (q) {
+                if (!q.validation) q.validation = {};
+                if (value === '') {
+                    delete q.validation[field];
+                } else {
+                    q.validation[field] = field === 'must_be_integer' ? value : (value ? parseFloat(value) : null);
+                }
+            }
+        }
+        
+        // 添加跳转规则
+        function addLogicRule(questionId) {
+            const q = questions.find(q => (q.id || q._id) === questionId);
+            if (q) {
+                if (!q.logic_rules) q.logic_rules = [];
+                
+                // 初始新规则
+                const newRule = {
+                    condition_type: q.type === 'number' ? 'number' : 'option',
+                    operator: '==',
+                    conditions: '',
+                    target: q.question_order + 1
+                };
+                
+                q.logic_rules.push(newRule);
+                renderQuestions();
+            }
+        }
+        
+        // 更新跳转规则
+        function updateLogicRule(questionId, index, field, value) {
+            const q = questions.find(q => (q.id || q._id) === questionId);
+            if (q && q.logic_rules && q.logic_rules[index]) {
+                if (field === 'target') {
+                    q.logic_rules[index].target = parseInt(value);
+                } else if (field === 'conditions' && q.type === 'number') {
+                    // 如果是数字题，条件值转为 float
+                    q.logic_rules[index].conditions = value === '' ? '' : parseFloat(value);
+                } else {
+                    q.logic_rules[index][field] = value;
+                }
+            }
+        }
+        // 删除跳转规则
+        function removeLogicRule(questionId, index) {
+            const q = questions.find(q => (q.id || q._id) === questionId);
+            if (q && q.logic_rules) {
+                q.logic_rules.splice(index, 1);
+                renderQuestions();
+            }
+        }
+        
+        // 删除题目
+        async function deleteQuestion(questionId) {
+            if (!confirm('确定删除这道题目吗？')) return;
+        
+            // 如果是还没保存到后端的临时题目，直接从本地数组删
+            if (questionId.toString().startsWith('temp_')) {
+                questions = questions.filter(q => q.id !== questionId);
+                renderQuestions();
+                return;
+            }
+        
+            const token = localStorage.getItem('token');
+            const res = await fetch(`/api/surveys/${surveyId}/questions/${questionId}`, {
+                method: 'DELETE',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+        
+            if (res.ok) {
+                // 重新加载题目列表，确保序号正确（因为后端会自动执行序号 -1 逻辑）
+                await loadQuestions();
+            } else {
+                alert("删除失败");
+            }
+}
+        async function saveAllQuestionsWithoutRedirect() {
+            const token = localStorage.getItem('token');
+            
+            for (const q of questions) {
+                const isNew = q.id && q.id.toString().startsWith('temp_');
+                let url, method;
+        
+                if (isNew) {
+                    url = `/api/surveys/${surveyId}/questions`;
+                    method = 'POST';
+                } else {
+                    const qId = q._id || q.id;
+                    url = `/api/surveys/${surveyId}/questions/${qId}`;
+                    method = 'PUT';
+                }
+        
+                const payload = {
+                    question_order: q.question_order,
+                    type: q.type,
+                    title: q.title,
+                    is_required: q.is_required,
+                    options: q.options || [],
+                    validation: q.validation || null,
+                    logic_rules: q.logic_rules || []
+                };
+        
+                try {
+                    const res = await fetch(url, {
+                        method: method,
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${token}`
+                        },
+                        body: JSON.stringify(payload)
+                    });
+        
+                    if (res.ok && isNew) {
+                        const result = await res.json();
+                        q._id = result.id;
+                    } else if (!res.ok) {
+                        return false;
+                    }
+                } catch (err) {
+                    console.error("保存题目失败:", err);
+                    return false;
+                }
+            }
+            return true;
+        }
+        
+        // 保存所有题目
+        async function saveAllQuestions() {
+            const success = await saveAllQuestionsWithoutRedirect();
+            if (success) {
+                alert('所有更改已保存');
+                window.location.href = '/';  
+            } else {
+                alert('保存失败，请重试');
+            }
+}
+        async function publishSurvey() {
+            if (!surveyId) return alert("问卷 ID 丢失");
+            
+            // 先保存所有题目
+            const saveResult = await saveAllQuestionsWithoutRedirect();
+            if (!saveResult) {
+                alert("请先保存题目再发布");
+                return;
+            }
+            
+            const token = localStorage.getItem('token');
+            const res = await fetch(`/api/surveys/${surveyId}/publish`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            
+            if (res.ok) {
+                alert('🚀 发布成功！');
+                window.location.href = '/';  
+            } else {
+                const error = await res.json();
+                alert('发布失败: ' + (error.detail || '未知错误'));
+            }
+}
+        
+        function goBack() {
+            window.location.href = '/';
+        }
+        
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        // 初始化
+        getUrlParams();
+        loadSurvey();
+    </script>
+</body>
+</html>

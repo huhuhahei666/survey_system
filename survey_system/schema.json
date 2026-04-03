@@ -1,0 +1,549 @@
+{
+  "数据库名称": "survey_system",
+  "描述": "问卷系统 MongoDB 数据库 Schema 定义",
+  
+  "集合定义": {
+    "users": {
+      "描述": "用户账号信息表",
+      "用途": "存储系统用户的基本信息，用于认证和权限控制",
+      "索引": [
+        {
+          "字段": "username",
+          "类型": "唯一索引",
+          "说明": "用于登录时快速查询用户"
+        }
+      ],
+      "文档结构": {
+      "示例": {
+        "_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e1"},
+        "username": "zhangsan",
+        "password_hash": "$2b$12$KxQxQxQxQxQxQxQxQxQxQx",
+        "created_at": {"$date": "2024-01-15T10:30:00Z"}
+      },
+        "字段": [
+          {
+            "字段名": "_id",
+            "类型": "ObjectId",
+            "必填": true,
+            "说明": "MongoDB 自动生成的主键"
+          },
+          {
+            "字段名": "username",
+            "类型": "string",
+            "必填": true,
+            "唯一": true,
+            "最大长度": 50,
+            "说明": "用户名，用于登录"
+          },
+          {
+            "字段名": "password_hash",
+            "类型": "string",
+            "必填": true,
+            "最大长度": 255,
+            "说明": "bcrypt 加密后的密码"
+          },
+          {
+            "字段名": "created_at",
+            "类型": "ISODate",
+            "必填": true,
+            "说明": "用户注册时间"
+          }
+        ]
+      }
+    },
+
+    "surveys": {
+      "描述": "问卷主信息表",
+      "用途": "存储问卷的基本信息，包括标题、说明、状态等",
+      "索引": [
+        {
+          "字段": "survey_id",
+          "类型": "唯一索引",
+          "说明": "用于 URL 访问问卷，如 /survey/a3f9k2m1"
+        },
+        {
+          "字段": "user_id",
+          "类型": "普通索引",
+          "说明": "用于查询用户创建的所有问卷"
+        },
+        {
+          "字段": ["user_id", "created_at"],
+          "类型": "复合索引",
+          "说明": "建议添加，用于用户问卷列表的分页排序"
+        },
+        {
+          "字段": "deadline",
+          "类型": "TTL索引",
+          "说明": "建议添加，用于自动清理过期问卷（可选）"
+        }
+      ],
+      "文档结构": {
+        "示例": {
+          "_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e2"},
+          "survey_id": "a3f9k2m1",
+          "user_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e1"},
+          "title": "用户满意度调查",
+          "description": "感谢您参与本次调查，您的意见对我们很重要",
+          "allow_anonymous": false,
+          "is_published": true,
+          "is_active": true,
+          "deadline": {"$date": "2024-12-31T23:59:59Z"},
+          "created_at": {"$date": "2024-01-15T10:35:00Z"}
+        },
+        "字段": [
+          {
+            "字段名": "_id",
+            "类型": "ObjectId",
+            "必填": true,
+            "说明": "MongoDB 自动生成的主键"
+          },
+          {
+            "字段名": "survey_id",
+            "类型": "string",
+            "必填": true,
+            "唯一": true,
+            "长度": 8,
+            "说明": "8位随机字符串（小写字母+数字），用于 URL 分享"
+          },
+          {
+            "字段名": "user_id",
+            "类型": "ObjectId",
+            "必填": true,
+            "说明": "创建者 ID，关联 users 集合"
+          },
+          {
+            "字段名": "title",
+            "类型": "string",
+            "必填": true,
+            "最大长度": 200,
+            "说明": "问卷标题"
+          },
+          {
+            "字段名": "description",
+            "类型": "string",
+            "必填": false,
+            "最大长度": 1000,
+            "默认值": "",
+            "说明": "问卷说明/导语"
+          },
+          {
+            "字段名": "allow_anonymous",
+            "类型": "boolean",
+            "必填": true,
+            "默认值": false,
+            "说明": "是否允许未登录用户填写"
+          },
+          {
+            "字段名": "is_published",
+            "类型": "boolean",
+            "必填": true,
+            "默认值": false,
+            "说明": "是否已发布（发布后用户可填写）"
+          },
+          {
+            "字段名": "is_active",
+            "类型": "boolean",
+            "必填": true,
+            "默认值": true,
+            "说明": "是否激活（创建者手动关闭后为 false）"
+          },
+          {
+            "字段名": "deadline",
+            "类型": "ISODate",
+            "必填": false,
+            "说明": "截止时间，过期后用户无法填写"
+          },
+          {
+            "字段名": "created_at",
+            "类型": "ISODate",
+            "必填": true,
+            "说明": "问卷创建时间"
+          }
+        ]
+      }
+    },
+
+    "questions": {
+      "描述": "问卷题目表",
+      "用途": "存储问卷的所有题目，支持四种题型：单选、多选、文本、数字",
+      "索引": [
+        {
+          "字段": "survey_id",
+          "类型": "普通索引",
+          "说明": "用于加载某个问卷的所有题目"
+        },
+        {
+          "字段": ["survey_id", "question_order"],
+          "类型": "复合唯一索引",
+          "说明": "建议添加，保证同一个问卷中题目顺序唯一"
+        }
+      ],
+      "文档结构": {
+        "示例_单选题": {
+          "_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e3"},
+          "survey_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e2"},
+          "question_order": 1,
+          "type": "single",
+          "title": "您的性别？",
+          "is_required": true,
+          "options": [
+            {"value": "male", "text": "男", "next_question": null},
+            {"value": "female", "text": "女", "next_question": 3}
+          ],
+          "validation": null,
+          "logic_rules": []
+        },
+        "示例_多选题": {
+          "_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e4"},
+          "survey_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e2"},
+          "question_order": 2,
+          "type": "multiple",
+          "title": "您喜欢的编程语言？",
+          "is_required": true,
+          "options": [
+            {"value": "python", "text": "Python", "next_question": null},
+            {"value": "javascript", "text": "JavaScript", "next_question": null},
+            {"value": "java", "text": "Java", "next_question": null}
+          ],
+          "validation": {
+            "min_choices": 2,
+            "max_choices": 3,
+            "exact_choices": null
+          },
+          "logic_rules": [
+            {"conditions": ["python", "javascript"], "target": 5}
+          ]
+        },
+        "示例_文本填空": {
+          "_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e5"},
+          "survey_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e2"},
+          "question_order": 3,
+          "type": "text",
+          "title": "请留下您的建议",
+          "is_required": false,
+          "options": [],
+          "validation": {
+            "min_length": 5,
+            "max_length": 200,
+            "pattern": null
+          },
+          "logic_rules": []
+        },
+        "示例_数字填空": {
+          "_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e6"},
+          "survey_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e2"},
+          "question_order": 4,
+          "type": "number",
+          "title": "您的年龄",
+          "is_required": true,
+          "options": [],
+          "validation": {
+            "min_value": 0,
+            "max_value": 120,
+            "must_be_integer": true
+          },
+          "logic_rules": [
+            {"min": 18, "max": 25, "target": 5},
+            {"min": 26, "max": 35, "target": 6}
+          ]
+        },
+        "字段": [
+          {
+            "字段名": "_id",
+            "类型": "ObjectId",
+            "必填": true,
+            "说明": "MongoDB 自动生成的主键"
+          },
+          {
+            "字段名": "survey_id",
+            "类型": "ObjectId",
+            "必填": true,
+            "说明": "所属问卷 ID，关联 surveys 集合"
+          },
+          {
+            "字段名": "question_order",
+            "类型": "int",
+            "必填": true,
+            "最小值": 1,
+            "说明": "题目在问卷中的顺序（从1开始）"
+          },
+          {
+            "字段名": "type",
+            "类型": "string",
+            "必填": true,
+            "枚举值": ["single", "multiple", "text", "number"],
+            "说明": "题型：单选、多选、文本填空、数字填空"
+          },
+          {
+            "字段名": "title",
+            "类型": "string",
+            "必填": true,
+            "最大长度": 500,
+            "说明": "题目内容"
+          },
+          {
+            "字段名": "is_required",
+            "类型": "boolean",
+            "必填": true,
+            "默认值": false,
+            "说明": "是否必答"
+          },
+          {
+            "字段名": "options",
+            "类型": "array",
+            "必填": false,
+            "说明": "选项列表（仅单选/多选题需要）",
+            "元素结构": {
+              "value": {"类型": "string", "说明": "选项值"},
+              "text": {"类型": "string", "说明": "显示文本"},
+              "next_question": {"类型": "int|null", "说明": "选项级跳转目标"}
+            }
+          },
+          {
+            "字段名": "validation",
+            "类型": "object|null",
+            "必填": false,
+            "说明": "校验规则（根据题型使用不同字段）",
+            "子字段": [
+              {"字段": "min_choices", "类型": "int", "说明": "多选题最少选择数"},
+              {"字段": "max_choices", "类型": "int", "说明": "多选题最多选择数"},
+              {"字段": "exact_choices", "类型": "int", "说明": "多选题精确选择数"},
+              {"字段": "min_length", "类型": "int", "说明": "文本最小长度"},
+              {"字段": "max_length", "类型": "int", "说明": "文本最大长度"},
+              {"字段": "pattern", "类型": "string", "说明": "正则表达式"},
+              {"字段": "min_value", "类型": "float", "说明": "数字最小值"},
+              {"字段": "max_value", "类型": "float", "说明": "数字最大值"},
+              {"字段": "must_be_integer", "类型": "boolean", "说明": "是否必须整数"}
+            ]
+          },
+          {
+            "字段名": "logic_rules",
+            "类型": "array",
+            "必填": false,
+            "默认值": [],
+            "说明": "跳转规则列表",
+            "元素结构": {
+              "conditions": {"类型": "string|array|object", "说明": "触发条件"},
+              "target": {"类型": "int", "说明": "目标题目序号"}
+            }
+          }
+        ]
+      }
+    },
+
+    "responses": {
+      "描述": "完整回答记录表",
+      "用途": "存储用户提交的完整问卷回答，用于统计和分析",
+      "索引": [
+        {
+          "字段": "survey_id",
+          "类型": "普通索引",
+          "说明": "用于统计查询，获取某问卷的所有回答"
+        },
+        {
+          "字段": ["survey_id", "submitted_at"],
+          "类型": "复合索引",
+          "说明": "建议添加，用于时间范围统计"
+        },
+        {
+          "字段": "user_id",
+          "类型": "普通索引",
+          "说明": "用于查询用户填写过的问卷"
+        }
+      ],
+      "文档结构": {
+        "示例": {
+          "_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e7"},
+          "survey_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e2"},
+          "user_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e1"},
+          "answers": [
+            {
+              "question_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e3"},
+              "answer": "male"
+            },
+            {
+              "question_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e4"},
+              "answer": ["python", "javascript"]
+            },
+            {
+              "question_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e5"},
+              "answer": "这是一个很好的问卷系统"
+            },
+            {
+              "question_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e6"},
+              "answer": 28
+            }
+          ],
+          "submitted_at": {"$date": "2024-01-16T14:20:00Z"}
+        },
+        "字段": [
+          {
+            "字段名": "_id",
+            "类型": "ObjectId",
+            "必填": true,
+            "说明": "MongoDB 自动生成的主键"
+          },
+          {
+            "字段名": "survey_id",
+            "类型": "ObjectId",
+            "必填": true,
+            "说明": "所属问卷 ID，关联 surveys 集合"
+          },
+          {
+            "字段名": "user_id",
+            "类型": "ObjectId|null",
+            "必填": false,
+            "说明": "填写者 ID，匿名时为 null"
+          },
+          {
+            "字段名": "answers",
+            "类型": "array",
+            "必填": true,
+            "说明": "回答列表",
+            "元素结构": {
+              "question_id": {"类型": "ObjectId", "说明": "题目 ID"},
+              "answer": {"类型": "any", "说明": "回答内容"}
+            }
+          },
+          {
+            "字段名": "submitted_at",
+            "类型": "ISODate",
+            "必填": true,
+            "说明": "提交时间"
+          }
+        ]
+      }
+    },
+
+    "temp_responses": {
+      "描述": "未完成问卷草稿表",
+      "用途": "存储用户未完成的问卷草稿，支持中途保存、继续填写",
+      "索引": [
+        {
+          "字段": "survey_id",
+          "类型": "普通索引",
+          "说明": "用于查询某问卷的草稿"
+        },
+        {
+          "字段": "user_id",
+          "类型": "普通索引",
+          "说明": "用于查询用户的草稿"
+        },
+        {
+          "字段": "updated_at",
+          "类型": "TTL索引",
+          "过期时间": 86400,
+          "说明": "24小时未更新的草稿自动删除"
+        }
+      ],
+      "文档结构": {
+        "示例": {
+          "_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e8"},
+          "survey_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e2"},
+          "user_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e1"},
+          "answers": [
+            {
+              "question_id": {"$oid": "65a1b2c3d4e5f6a7b8c9d0e3"},
+              "answer": "male"
+            }
+          ],
+          "completed": false,
+          "last_question": 3,
+          "created_at": {"$date": "2024-01-16T10:00:00Z"},
+          "updated_at": {"$date": "2024-01-16T10:30:00Z"}
+        },
+        "字段": [
+          {
+            "字段名": "_id",
+            "类型": "ObjectId",
+            "必填": true,
+            "说明": "MongoDB 自动生成的主键"
+          },
+          {
+            "字段名": "survey_id",
+            "类型": "ObjectId",
+            "必填": true,
+            "说明": "所属问卷 ID，关联 surveys 集合"
+          },
+          {
+            "字段名": "user_id",
+            "类型": "ObjectId|null",
+            "必填": false,
+            "说明": "填写者 ID，匿名时为 null"
+          },
+          {
+            "字段名": "answers",
+            "类型": "array",
+            "必填": true,
+            "说明": "已填写的部分回答"
+          },
+          {
+            "字段名": "completed",
+            "类型": "boolean",
+            "必填": true,
+            "默认值": false,
+            "说明": "是否已完成（false 表示草稿）"
+          },
+          {
+            "字段名": "last_question",
+            "类型": "int|null",
+            "必填": false,
+            "说明": "最后回答的题目序号，用于恢复"
+          },
+          {
+            "字段名": "created_at",
+            "类型": "ISODate",
+            "必填": true,
+            "说明": "草稿创建时间"
+          },
+          {
+            "字段名": "updated_at",
+            "类型": "ISODate",
+            "必填": true,
+            "说明": "草稿最后更新时间"
+          }
+        ]
+      }
+    }
+  },
+
+  "关系图": {
+    "说明": "集合之间的关联关系",
+    "关联": [
+      {
+        "源集合": "surveys",
+        "源字段": "user_id",
+        "目标集合": "users",
+        "目标字段": "_id",
+        "关系类型": "多对一",
+        "说明": "一个用户可以创建多个问卷"
+      },
+      {
+        "源集合": "questions",
+        "源字段": "survey_id",
+        "目标集合": "surveys",
+        "目标字段": "_id",
+        "关系类型": "多对一",
+        "说明": "一个问卷包含多个题目"
+      },
+      {
+        "源集合": "responses",
+        "源字段": "survey_id",
+        "目标集合": "surveys",
+        "目标字段": "_id",
+        "关系类型": "多对一",
+        "说明": "一个问卷有多个回答记录"
+      },
+      {
+        "源集合": "temp_responses",
+        "源字段": "survey_id",
+        "目标集合": "surveys",
+        "目标字段": "_id",
+        "关系类型": "多对一",
+        "说明": "一个问卷有多个草稿"
+      }
+    ]
+  }
+
+
+}

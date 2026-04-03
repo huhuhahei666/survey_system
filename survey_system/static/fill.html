@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>填写问卷 - 问卷系统</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <style>
+        .question-container {
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 25px;
+            margin: 20px 0;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .question-title {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 15px;
+        }
+        
+        .required {
+            color: red;
+            margin-left: 5px;
+        }
+        
+        .option-group {
+            margin: 15px 0;
+        }
+        
+        .option-item {
+            margin: 10px 0;
+            display: flex;
+            align-items: center;
+        }
+        
+        .option-item input {
+            width: auto;
+            margin-right: 10px;
+        }
+        
+        .option-item label {
+            margin: 0;
+        }
+        
+        .error-message {
+            color: red;
+            font-size: 12px;
+            margin-top: 5px;
+            display: none;
+        }
+        
+        .navigation {
+            display: flex;
+            justify-content: space-between;
+            margin: 30px 0;
+        }
+        
+        .submit-btn {
+            background: #28a745;
+            font-size: 18px;
+            padding: 12px 30px;
+        }
+        
+        .progress-bar {
+            background: #e9ecef;
+            border-radius: 10px;
+            height: 10px;
+            margin: 20px 0;
+            overflow: hidden;
+        }
+        
+        .progress-fill {
+            background: #007bff;
+            height: 100%;
+            width: 0%;
+            transition: width 0.3s;
+        }
+        
+        .progress-text {
+            text-align: center;
+            margin-bottom: 10px;
+            color: #666;
+        }
+        
+        .disabled {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+        
+        .success-message {
+            background: #d4edda;
+            color: #155724;
+            padding: 20px;
+            border-radius: 8px;
+            text-align: center;
+            margin: 50px 0;
+        }
+        
+        .back-link {
+            text-align: center;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div id="survey-header">
+            <h1 id="survey-title">加载中...</h1>
+            <p id="survey-desc"></p>
+        </div>
+        
+        <div class="progress-bar">
+            <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <div class="progress-text" id="progress-text">0%</div>
+        
+        <div id="question-area"></div>
+        
+        <div class="navigation">
+            <button id="prev-btn" onclick="prevQuestion()" style="display: none;">← 上一题</button>
+            <button id="next-btn" onclick="nextQuestion()">下一题 →</button>
+            <button id="submit-btn" class="submit-btn" onclick="submitSurvey()" style="display: none;">📮 提交问卷</button>
+        </div>
+        
+        <div class="back-link">
+            <a href="/">← 返回首页</a>
+        </div>
+    </div>
+    
+    <script>
+        let surveyId = null;
+        let surveyData = null;
+        let questions = [];
+        let answers = {};
+        let currentIndex = 0;
+        let answeredOrder = []; // 记录回答顺序
+        
+        // 获取URL参数
+        function getUrlParams() {
+            const path = window.location.pathname;
+            surveyId = path.split('/').pop();
+        }
+        
+        // 加载问卷
+        async function loadSurvey() {
+            // 1. 【新增】进入页面第一时间检查登录状态
+            const token = localStorage.getItem('token');
+            if (!token) {
+               alert('此问卷需要登录才能填写，请先登录');
+               // 获取当前页面的完整路径（包含问卷ID）
+               const currentUrl = encodeURIComponent(window.location.href);
+               // 跳转到首页，并带上回跳地址
+               window.location.href = `/?return_to=${currentUrl}`; 
+               return;
+            }
+        
+            try {
+                // 2. 携带 Token 请求数据（即便接口是 public，带上 Token 更规范）
+                const res = await fetch(`/api/surveys/public/${surveyId}`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                if (res.ok) {
+                    surveyData = await res.json();
+                    questions = surveyData.questions;
+                    questions.sort((a, b) => a.question_order - b.question_order);
+                    
+                    document.getElementById('survey-title').textContent = surveyData.title;
+                    document.getElementById('survey-desc').textContent = surveyData.description;
+                    
+                    // 渲染第一题
+                    renderQuestion(currentIndex);
+                    updateProgress();
+                } else {
+                    const error = await res.json();
+                    // 如果后端返回 401，说明 Token 伪造或过期
+                    if (res.status === 401) {
+                        alert('登录会话已过期，请重新登录');
+                        localStorage.removeItem('token');
+                        window.location.href = '/';
+                        return;
+                    }
+                    alert('加载失败: ' + (error.detail || '问卷不存在或未发布'));
+                    window.location.href = '/';
+                }
+            } catch (error) {
+                console.error('加载失败:', error);
+                alert('加载问卷失败');
+            }
+        }
+        
+        // 渲染当前题目
+        function renderQuestion(index) {
+            const container = document.getElementById('question-area');
+            const question = questions[index];
+            
+            if (!question) return;
+            
+            const savedAnswer = answers[question.id] || null;
+            
+            let html = `
+                <div class="question-container">
+                    <div class="question-title">
+                        第 ${question.question_order} 题 / 共 ${questions.length} 题
+                        ${question.is_required ? '<span class="required">*必答</span>' : ''}
+                        <hr>
+                        ${escapeHtml(question.title)}
+                    </div>
+            `;
+            
+            // 根据题型渲染
+            if (question.type === 'single') {
+                html += `<div class="option-group">`;
+                (question.options || []).forEach(opt => {
+                    const checked = savedAnswer === opt.value ? 'checked' : '';
+                    html += `
+                        <div class="option-item">
+                            <input type="radio" name="question" value="${opt.value}" id="opt-${opt.value}" ${checked} 
+                                   onchange="saveAnswer('${question.id}', '${opt.value}')">
+                            <label for="opt-${opt.value}">${escapeHtml(opt.text)}</label>
+                        </div>
+                    `;
+                });
+                html += `</div>`;
+            } 
+            else if (question.type === 'multiple') {
+                html += `<div class="option-group">`;
+                (question.options || []).forEach(opt => {
+                    const checked = savedAnswer && savedAnswer.includes(opt.value) ? 'checked' : '';
+                    html += `
+                        <div class="option-item">
+                            <input type="checkbox" value="${opt.value}" id="opt-${opt.value}" ${checked} 
+                                   onchange="saveMultipleAnswer('${question.id}', '${opt.value}', this.checked)">
+                            <label for="opt-${opt.value}">${escapeHtml(opt.text)}</label>
+                        </div>
+                    `;
+                });
+                html += `</div>`;
+            }
+            else if (question.type === 'text') {
+                html += `
+                    <textarea rows="3" style="width: 100%;" placeholder="请输入答案..." 
+                              onchange="saveAnswer('${question.id}', this.value)">${savedAnswer || ''}</textarea>
+                `;
+            }
+            else if (question.type === 'number') {
+                html += `
+                    <input type="number" style="width: 100%;" placeholder="请输入数字..." 
+                           value="${savedAnswer || ''}"
+                           oninput="saveAnswer('${question.id}', this.value)">
+                `;
+            }
+            
+            html += `<div class="error-message" id="error-${question.id}"></div>`;
+            html += `</div>`;
+            
+            container.innerHTML = html;
+            
+            // 更新按钮显示
+            updateButtons();
+        }
+        
+        // 保存单选题答案
+        function saveAnswer(questionId, value) {
+             // 1. 记录答案
+             answers[questionId] = value;
+             clearError(questionId);
+         
+             const question = questions.find(q => q.id === questionId);
+             if (!question) return;
+         
+             // 2. 【核心逻辑】逻辑跳转：只有匹配到特定规则时才强制跳转
+             if (question.logic_rules && question.logic_rules.length > 0) {
+                 const userInput = parseFloat(value);
+         
+                 for (const rule of question.logic_rules) {
+                     let isMatched = false;
+                     const targetValue = rule.conditions;
+         
+                     // 数字题范围匹配 (>, <, >=, <=, =)
+                     if (question.type === 'number' && !isNaN(userInput)) {
+                         const targetNum = parseFloat(targetValue);
+                         switch (rule.operator) {
+                             case '>':  isMatched = userInput > targetNum; break;
+                             case '<':  isMatched = userInput < targetNum; break;
+                             case '>=': isMatched = userInput >= targetNum; break;
+                             case '<=': isMatched = userInput <= targetNum; break;
+                             case '=':  isMatched = userInput === targetNum; break;
+                         }
+                     } 
+                     // 其他类型（如单选）精确匹配
+                     else {
+                         if (Array.isArray(targetValue)) {
+                             isMatched = targetValue.map(String).includes(String(value));
+                         } else {
+                             isMatched = String(targetValue) === String(value);
+                         }
+                     }
+         
+                     // 如果匹配成功，执行跳转
+                     if (isMatched) {
+                         const targetQuestion = questions.find(q => 
+                             String(q.question_order) === String(rule.target) || q.id === String(rule.target)
+                         );
+         
+                         if (targetQuestion) {
+                             const targetIndex = questions.findIndex(q => q.id === targetQuestion.id);
+                             
+                             clearTimeout(window.jumpTimer);
+                             window.jumpTimer = setTimeout(() => {
+                                 if (!answeredOrder.includes(questionId)) {
+                                     answeredOrder.push(questionId);
+                                 }
+                                 goToQuestion(targetIndex);
+                             }, 1000); // 给用户1秒时间意识到即将跳转
+                             return; // 匹配到规则，直接结束函数
+                         }
+                     }
+                 }
+             }
+         
+             // 3. 【自动跳转】仅限单选题（且没有触发上述逻辑规则时）
+             if (question.type === 'single') {
+                 clearTimeout(window.jumpTimer);
+                 window.jumpTimer = setTimeout(() => {
+                     nextQuestion();
+                 }, 300); // 单选题点击后 300ms 快速进入下一题
+             }
+             
+             // 注意：如果是多选题、填空题、数字题，且没匹配到跳转规则，
+             // 函数执行到这里就结束了，页面会停留在当前题，等待用户点击“下一题”按钮。
+         }
+        
+        // 保存多选题答案
+        function saveMultipleAnswer(questionId, value, checked) {
+            let currentAnswers = answers[questionId] || [];
+            if (checked) {
+                if (!currentAnswers.includes(value)) {
+                    currentAnswers.push(value);
+                }
+            } else {
+                currentAnswers = currentAnswers.filter(v => v !== value);
+            }
+            answers[questionId] = currentAnswers;
+            clearError(questionId);
+        }
+        
+        // 验证当前答案
+        function validateCurrent() {
+            const question = questions[currentIndex];
+            const answer = answers[question.id];
+            
+            // 必填验证
+            if (question.is_required) {
+                if (!answer || (Array.isArray(answer) && answer.length === 0)) {
+                    showError(question.id, '请回答此题');
+                    return false;
+                }
+            }
+            
+            // 多选题数量验证
+            if (question.type === 'multiple' && question.validation) {
+                const val = question.validation;
+                const count = answer ? answer.length : 0;
+                
+                if (val.exact_choices && count !== val.exact_choices) {
+                    showError(question.id, `必须选择 ${val.exact_choices} 个选项`);
+                    return false;
+                }
+                if (val.min_choices && count < val.min_choices) {
+                    showError(question.id, `至少选择 ${val.min_choices} 个选项`);
+                    return false;
+                }
+                if (val.max_choices && count > val.max_choices) {
+                    showError(question.id, `最多选择 ${val.max_choices} 个选项`);
+                    return false;
+                }
+            }
+            
+            // 文本验证
+            if (question.type === 'text' && question.validation && answer) {
+                const val = question.validation;
+                const length = answer.length;
+                
+                if (val.min_length && length < val.min_length) {
+                    showError(question.id, `最少输入 ${val.min_length} 个字符`);
+                    return false;
+                }
+                if (val.max_length && length > val.max_length) {
+                    showError(question.id, `最多输入 ${val.max_length} 个字符`);
+                    return false;
+                }
+            }
+            
+            // 数字验证
+            if (question.type === 'number' && answer && question.validation) {
+                const val = question.validation;
+                const num = parseFloat(answer);
+                
+                if (isNaN(num)) {
+                    showError(question.id, '请输入有效的数字');
+                    return false;
+                }
+                if (val.must_be_integer && !Number.isInteger(num)) {
+                    showError(question.id, '必须为整数');
+                    return false;
+                }
+                if (val.min_value !== null && num < val.min_value) {
+                    showError(question.id, `最小值不能小于 ${val.min_value}`);
+                    return false;
+                }
+                if (val.max_value !== null && num > val.max_value) {
+                    showError(question.id, `最大值不能大于 ${val.max_value}`);
+                    return false;
+                }
+            }
+            
+            clearError(question.id);
+            return true;
+        }
+        
+        // 下一题
+        function nextQuestion() {
+            if (!validateCurrent()) return;
+            
+            // 记录已回答的题目顺序
+            const currentQuestion = questions[currentIndex];
+            if (!answeredOrder.includes(currentQuestion.id)) {
+                answeredOrder.push(currentQuestion.id);
+            }
+            
+            // 查找下一题（考虑跳转逻辑）
+            let nextIndex = findNextQuestion(currentIndex);
+            
+            if (nextIndex !== -1 && nextIndex < questions.length) {
+                currentIndex = nextIndex;
+                renderQuestion(currentIndex);
+                updateProgress();
+            } else {
+                // 所有题目已回答完毕，显示提交按钮
+                showSubmitButton();
+            }
+        }
+        
+        // 查找下一题（考虑跳转逻辑）
+        function findNextQuestion(currentIdx) {
+            const currentQuestion = questions[currentIdx];
+            const answer = answers[currentQuestion.id];
+            
+            if (currentQuestion.logic_rules && currentQuestion.logic_rules.length > 0) {
+                for (const rule of currentQuestion.logic_rules) {
+                    // --- 修改开始：防御性编程，防止非数组报错 ---
+                    if (Array.isArray(rule.conditions) && answer !== undefined) {
+                        if (rule.conditions.map(String).includes(String(answer))) {
+                            const targetQuestion = questions.find(q => q.question_order === rule.target);
+                            if (targetQuestion) {
+                                const targetIndex = questions.findIndex(q => q.id === targetQuestion.id);
+                                if (targetIndex !== -1) {
+                                    return targetIndex;
+                                }
+                            }
+                        }
+                    }
+                    // --- 修改结束 ---
+                }
+            }
+            
+            let nextIdx = currentIdx + 1;
+            while (nextIdx < questions.length && answeredOrder.includes(questions[nextIdx].id)) {
+                nextIdx++;
+            }
+            return nextIdx;
+        }
+        
+        // 跳转到指定题目
+        function goToQuestion(index) {
+            currentIndex = index;
+            renderQuestion(currentIndex);
+            updateProgress();
+        }
+        
+        // 上一题
+        function prevQuestion() {
+            if (currentIndex > 0) {
+                currentIndex--;
+                renderQuestion(currentIndex);
+                updateProgress();
+            }
+        }
+        
+        // 更新进度
+        function updateProgress() {
+            const answeredCount = Object.keys(answers).length;
+            const total = questions.length;
+            const percentage = total > 0 ? (answeredCount / total * 100) : 0;
+            
+            document.getElementById('progress-fill').style.width = `${percentage}%`;
+            document.getElementById('progress-text').textContent = `已完成 ${answeredCount}/${total} 题 (${Math.round(percentage)}%)`;
+        }
+        
+        // 更新按钮显示
+        function updateButtons() {
+            const prevBtn = document.getElementById('prev-btn');
+            const nextBtn = document.getElementById('next-btn');
+            const submitBtn = document.getElementById('submit-btn');
+            
+            if (currentIndex > 0) {
+                prevBtn.style.display = 'inline-block';
+            } else {
+                prevBtn.style.display = 'none';
+            }
+            
+            const isLast = currentIndex === questions.length - 1;
+            const allAnswered = checkAllRequiredAnswered();
+            
+            if (isLast && allAnswered) {
+                nextBtn.style.display = 'none';
+                submitBtn.style.display = 'inline-block';
+            } else {
+                nextBtn.style.display = 'inline-block';
+                submitBtn.style.display = 'none';
+            }
+        }
+        
+        function showSubmitButton() {
+            document.getElementById('next-btn').style.display = 'none';
+            document.getElementById('submit-btn').style.display = 'inline-block';
+        }
+        
+        function checkAllRequiredAnswered() {
+            for (const q of questions) {
+                if (q.is_required && !answers[q.id]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        
+        // 提交问卷
+        async function submitSurvey() {
+            // 验证所有题目
+            for (let i = 0; i < questions.length; i++) {
+                const oldIndex = currentIndex;
+                currentIndex = i;
+                if (!validateCurrent()) {
+                    currentIndex = oldIndex;
+                    renderQuestion(currentIndex);
+                    alert('请先完成当前题目');
+                    return;
+                }
+            }
+            
+            // 构建提交数据
+            const answerList = [];
+            for (const q of questions) {
+                if (answers[q.id]) {
+                    answerList.push({
+                        question_id: q.id,
+                        answer: answers[q.id]
+                    });
+                }
+            }
+            
+            const token = localStorage.getItem('token');
+            const headers = {
+                'Content-Type': 'application/json'
+            };
+            if (token) {
+                headers['Authorization'] = `Bearer ${token}`;
+            }
+            
+            try {
+                const res = await fetch(`/api/surveys/${surveyId}/responses`, {
+                    method: 'POST',
+                    headers: headers,
+                    body: JSON.stringify({answers: answerList})
+                });
+                
+                if (res.ok) {
+                    document.getElementById('question-area').innerHTML = `
+                        <div class="success-message">
+                            <h2>✓ 提交成功！</h2>
+                            <p>感谢您的参与！</p>
+                        </div>
+                    `;
+                    document.getElementById('next-btn').style.display = 'none';
+                    document.getElementById('submit-btn').style.display = 'none';
+                    document.getElementById('prev-btn').style.display = 'none';
+                } else {
+                    const error = await res.json();
+                    alert('提交失败: ' + (error.detail || '未知错误'));
+                }
+            } catch (error) {
+                console.error('提交失败:', error);
+                alert('提交失败，请重试');
+            }
+        }
+        
+        function showError(questionId, message) {
+            const errorDiv = document.getElementById(`error-${questionId}`);
+            if (errorDiv) {
+                errorDiv.textContent = message;
+                errorDiv.style.display = 'block';
+            }
+        }
+        
+        function clearError(questionId) {
+            const errorDiv = document.getElementById(`error-${questionId}`);
+            if (errorDiv) {
+                errorDiv.style.display = 'none';
+            }
+        }
+        
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        // 初始化
+        getUrlParams();
+        loadSurvey();
+    </script>
+</body>
+</html>
