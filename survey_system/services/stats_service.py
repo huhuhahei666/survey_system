@@ -17,7 +17,7 @@ class StatsService:
         if not survey_doc:
             return {"error": "问卷不存在"}
     
-        # 关键：获取该问卷在数据库中真正的唯一 ObjectId
+        # 获取该问卷在数据库中真正的唯一 ObjectId
         survey_oid = survey_doc["_id"]
     
         # 2. 查询属于这个 ObjectId 的题目

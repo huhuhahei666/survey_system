@@ -367,7 +367,7 @@
                html += `<div class="logic-rule"><span>如果回答</span>`;
         
                if (question.type === 'number') {
-                   // --- 数字题跳转 UI ---
+                   // 数字题跳转
                    html += `
                        <select onchange="updateLogicRule('${question.id || question._id}', ${idx}, 'operator', this.value)">
                            <option value="==" ${op === '==' ? 'selected' : ''}>等于</option>
@@ -380,7 +380,7 @@
                               onchange="updateLogicRule('${question.id || question._id}', ${idx}, 'conditions', this.value)">
                    `;
                } else {
-                   // --- 选择题跳转 UI (单选/多选) ---
+                   // 选择题跳转
                    html += `
                        <select onchange="updateLogicRule('${question.id || question._id}', ${idx}, 'conditions', this.value)">
                            ${renderOptionSelect(question.options, condValue)}

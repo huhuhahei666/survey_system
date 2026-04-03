@@ -57,12 +57,12 @@
 </div>
 
 <script>
-    // ✅ 统一获取 token
+    // 统一获取 token
     function getToken() {
         return localStorage.getItem('token');
     }
 
-    // ✅ 统一请求头
+    // 统一请求头
     function getAuthHeaders() {
         return {
             'Content-Type': 'application/json',
@@ -70,7 +70,7 @@
         };
     }
 
-    // ✅ 页面加载自动登录
+    // 页面加载自动登录
     window.onload = function () {
         const token = getToken();
         if (token) {
@@ -94,7 +94,7 @@
         const data = await res.json();
         localStorage.setItem('token', data.access_token);
         
-        // --- ⭐ 新增跳转逻辑开始 ---
+        // 新增跳转逻辑
         const urlParams = new URLSearchParams(window.location.search);
         const returnTo = urlParams.get('return_to');
         
@@ -103,7 +103,6 @@
             window.location.href = decodeURIComponent(returnTo);
             return; // 阻止后续代码执行
         }
-        // --- ⭐ 新增跳转逻辑结束 ---
 
         document.getElementById('login-section').style.display = 'none';
         document.getElementById('survey-section').style.display = 'block';
@@ -157,7 +156,7 @@
                 return;
             }
     
-            // 修改
+          
         surveys.forEach(survey => {
             const sid = survey.survey_id || survey.id;
             

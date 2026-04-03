@@ -26,7 +26,7 @@ class LogicService:
 
             try:
                 if cond_type == 'number':
-                    # --- 数字跳转逻辑 ---
+                    # 数字跳转逻辑
                     num_answer = float(answer)
                     threshold = float(target_val)
                     
@@ -45,7 +45,7 @@ class LogicService:
                         break
 
                 elif cond_type == 'option':
-                    # --- 选项跳转逻辑 (单选或多选) ---
+                    # 选项跳转逻辑 
                     if op == 'contains':
                         # 多选：用户选中的集合包含规则要求的集合
                         if isinstance(answer, list) and set(target_val).issubset(set(answer)):

@@ -146,7 +146,7 @@
         
         // 加载问卷
         async function loadSurvey() {
-            // 1. 【新增】进入页面第一时间检查登录状态
+            // 1. 进入页面第一时间检查登录状态
             const token = localStorage.getItem('token');
             if (!token) {
                alert('此问卷需要登录才能填写，请先登录');
@@ -158,7 +158,7 @@
             }
         
             try {
-                // 2. 携带 Token 请求数据（即便接口是 public，带上 Token 更规范）
+                // 2. 携带 Token 请求数据
                 const res = await fetch(`/api/surveys/public/${surveyId}`, {
                     headers: {
                         'Authorization': `Bearer ${token}`
@@ -274,7 +274,7 @@
              const question = questions.find(q => q.id === questionId);
              if (!question) return;
          
-             // 2. 【核心逻辑】逻辑跳转：只有匹配到特定规则时才强制跳转
+             // 2. 只有匹配到特定规则时才强制跳转
              if (question.logic_rules && question.logic_rules.length > 0) {
                  const userInput = parseFloat(value);
          
@@ -293,7 +293,7 @@
                              case '=':  isMatched = userInput === targetNum; break;
                          }
                      } 
-                     // 其他类型（如单选）精确匹配
+                     // 其他类型精确匹配
                      else {
                          if (Array.isArray(targetValue)) {
                              isMatched = targetValue.map(String).includes(String(value));
@@ -324,7 +324,7 @@
                  }
              }
          
-             // 3. 【自动跳转】仅限单选题（且没有触发上述逻辑规则时）
+             // 3. 自动跳转
              if (question.type === 'single') {
                  clearTimeout(window.jumpTimer);
                  window.jumpTimer = setTimeout(() => {
@@ -332,8 +332,6 @@
                  }, 300); // 单选题点击后 300ms 快速进入下一题
              }
              
-             // 注意：如果是多选题、填空题、数字题，且没匹配到跳转规则，
-             // 函数执行到这里就结束了，页面会停留在当前题，等待用户点击“下一题”按钮。
          }
         
         // 保存多选题答案
@@ -434,7 +432,7 @@
                 answeredOrder.push(currentQuestion.id);
             }
             
-            // 查找下一题（考虑跳转逻辑）
+            // 查找下一题
             let nextIndex = findNextQuestion(currentIndex);
             
             if (nextIndex !== -1 && nextIndex < questions.length) {
@@ -447,14 +445,14 @@
             }
         }
         
-        // 查找下一题（考虑跳转逻辑）
+        // 查找下一题
         function findNextQuestion(currentIdx) {
             const currentQuestion = questions[currentIdx];
             const answer = answers[currentQuestion.id];
             
             if (currentQuestion.logic_rules && currentQuestion.logic_rules.length > 0) {
                 for (const rule of currentQuestion.logic_rules) {
-                    // --- 修改开始：防御性编程，防止非数组报错 ---
+                    // 防御性编程，防止非数组报错
                     if (Array.isArray(rule.conditions) && answer !== undefined) {
                         if (rule.conditions.map(String).includes(String(answer))) {
                             const targetQuestion = questions.find(q => q.question_order === rule.target);
@@ -466,7 +464,7 @@
                             }
                         }
                     }
-                    // --- 修改结束 ---
+                    
                 }
             }
             

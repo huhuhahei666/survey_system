@@ -14,7 +14,7 @@ router = APIRouter(prefix="/api/surveys/{survey_id}/responses", tags=["回答"])
 async def submit_response(
     survey_id: str,
     response_data: ResponseCreate,
-    current_user=Depends(get_current_user),  # 可选依赖
+    current_user=Depends(get_current_user),  
     db=Depends(get_db)
 ):
     """提交问卷回答"""

@@ -8,7 +8,7 @@ import string
 from pydantic import GetJsonSchemaHandler
 from pydantic_core import core_schema
 
-# ============ 修改后的 PyObjectId 处理 ============
+# ============ PyObjectId 处理 ============
 
 def validate_object_id(v: Any) -> ObjectId:
     if isinstance(v, ObjectId):
