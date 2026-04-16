@@ -12,7 +12,7 @@ from routers.auth import router as auth_router
 from routers.surveys import router as surveys_router
 from routers.questions import router as questions_router
 from routers.responses import router as responses_router
-from routers.stats import router as stats_router
+from routers.stats import router as stats_router, cross_stats_router
 from auth import get_current_user
 from fastapi import Depends
 
@@ -51,6 +51,7 @@ app.include_router(surveys_router)
 app.include_router(questions_router)
 app.include_router(responses_router)
 app.include_router(stats_router)
+app.include_router(cross_stats_router)
 
 # ============ 静态文件服务 ============
 # 获取 static 目录的绝对路径
@@ -121,6 +122,19 @@ async def serve_stats(survey_id: str):
     # 如果统计页面不存在，返回问卷列表页面
     return FileResponse(str(static_dir / "index.html"))
 
+
+@app.get("/library")
+async def serve_library():
+    """返回题库管理页面"""
+    lib_path = static_dir / "library.html"
+    if lib_path.exists():
+        return FileResponse(str(lib_path))
+    return {"error": "library.html not found"}
+
+@app.get("/question/new")
+async def question_new_page():
+    # 这里如果没有单独的 question_new.html，可以先返回 library.html
+    return FileResponse(static_dir / "library.html")
 # ============ API 健康检查 ============
 
 @app.get("/health")
@@ -134,7 +148,3 @@ async def health_check():
 
 # ============ 错误处理 ============
 
-@app.exception_handler(404)
-async def not_found_handler(request, exc):
-    """404 错误处理"""
-    return FileResponse(str(static_dir / "index.html"), status_code=200)

@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>题库管理 - 问卷系统</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <style>
+        .library-layout {
+            display: grid;
+            grid-template-columns: 240px 1fr;
+            gap: 25px;
+            margin-top: 20px;
+        }
+        
+        .sidebar {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            height: fit-content;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+
+        .filter-section { 
+            margin-bottom: 20px; 
+        }
+        
+        .filter-section h4 { 
+            font-size: 12px; 
+            color: #999; 
+            margin-bottom: 10px; 
+            text-transform: uppercase; 
+        }
+        
+        .nav-btn {
+            display: block;
+            width: 100%;
+            text-align: left;
+            background: none;
+            color: #555;
+            padding: 8px 12px;
+            margin: 2px 0;
+            border-radius: 4px;
+            border: none;
+            cursor: pointer;
+        }
+        
+        .nav-btn:hover { 
+            background: #f0f0f0; 
+            color: #007bff; 
+        }
+        
+        .nav-btn.active { 
+            background: #007bff; 
+            color: white; 
+        }
+
+        .question-item {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            border-left: 5px solid #007bff;
+            position: relative;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+
+        .q-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 10px;
+        }
+
+        .version-tag {
+            background: #e1f5fe;
+            color: #01579b;
+            font-size: 11px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+
+        .shared-badge {
+            background: #e8f5e9;
+            color: #2e7d32;
+            font-size: 11px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            margin-left: 5px;
+        }
+
+        .q-body { 
+            color: #666; 
+            font-size: 14px; 
+            margin-bottom: 15px; 
+        }
+        
+        .tag-pill {
+            display: inline-block;
+            background: #f0f0f0;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 11px;
+            margin-right: 5px;
+        }
+
+        .q-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-top: 1px solid #eee;
+            padding-top: 12px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .stats-text { 
+            font-size: 12px; 
+            color: #999; 
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 8px;
+        }
+
+        .btn-group button {
+            padding: 5px 12px;
+            font-size: 12px;
+        }
+
+        .create-btn {
+            background: #28a745;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-bottom: 15px;
+        }
+
+        .create-btn:hover {
+            background: #218838;
+        }
+
+        /* 模态框样式 */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 25px;
+            border-radius: 8px;
+            width: 90%;
+            max-width: 600px;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+
+        .form-group input, .form-group select, .form-group textarea {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+
+        .version-chain {
+            border-left: 3px solid #007bff;
+            padding-left: 20px;
+            margin: 15px 0;
+        }
+
+        .version-item {
+            padding: 10px;
+            margin: 5px 0;
+            background: #f8f9fa;
+            border-radius: 4px;
+        }
+
+        .version-item.current {
+            background: #e7f3ff;
+            border-left: 3px solid #007bff;
+        }
+
+        .usage-item {
+            padding: 10px;
+            margin: 5px 0;
+            background: #f8f9fa;
+            border-radius: 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .stats-summary {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 15px 0;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h1>📚 题库管理中心</h1>
+        <div>
+            <span id="user-display" style="margin-right: 15px; font-weight: bold;"></span>
+            <button onclick="location.href='/'">← 返回主页</button>
+        </div>
+    </div>
+
+    <!-- 需求七：可以管理题库，可以创建题目 -->
+    <button class="create-btn" onclick="openCreateModal()">➕ 新建题目</button>
+
+    <div class="library-layout">
+        <aside class="sidebar">
+            <div class="filter-section">
+                <h4>📂 查看范围（需求一、二）</h4>
+                <button class="nav-btn active" data-scope="my" onclick="setScope('my')">📁 我的题目</button>
+                <button class="nav-btn" data-scope="shared" onclick="setScope('shared')">👥 共享给我</button>
+                <button class="nav-btn" data-scope="all" onclick="setScope('all')">🌐 全部题目</button>
+            </div>
+            
+            <div class="filter-section">
+                <h4>🔍 题目类型</h4>
+                <button class="nav-btn" data-type="" onclick="setType('')">全部类型</button>
+                <button class="nav-btn" data-type="single" onclick="setType('single')">🔘 单选题</button>
+                <button class="nav-btn" data-type="multiple" onclick="setType('multiple')">✅ 多选题</button>
+                <button class="nav-btn" data-type="text" onclick="setType('text')">📝 文本填空</button>
+                <button class="nav-btn" data-type="number" onclick="setType('number')">🔢 数字填空</button>
+            </div>
+
+            <div id="tag-container" class="filter-section">
+                <h4>🏷️ 常用标签</h4>
+            </div>
+        </aside>
+
+        <main>
+            <div id="questions-list">
+                <div style="text-align: center; padding: 40px; color: #999;">加载中...</div>
+            </div>
+        </main>
+    </div>
+</div>
+
+<!-- 创建/编辑题目弹窗 -->
+<div class="modal-overlay" id="question-modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2 id="modal-title">新建题目</h2>
+            <button onclick="closeModal()" style="background: none; border: none; font-size: 20px; cursor: pointer;">&times;</button>
+        </div>
+        <form id="question-form" onsubmit="saveQuestion(event)">
+            <input type="hidden" id="question-id">
+            <input type="hidden" id="parent-id">
+            
+            <div class="form-group">
+                <label>题目标题 <span style="color: red;">*</span></label>
+                <input type="text" id="q-title" required placeholder="例如：您的年龄是？">
+            </div>
+            
+            <div class="form-group">
+                <label>题目类型</label>
+                <select id="q-type" onchange="onTypeChange()">
+                    <option value="single">单选题</option>
+                    <option value="multiple">多选题</option>
+                    <option value="text">文本填空</option>
+                    <option value="number">数字填空</option>
+                </select>
+            </div>
+            
+            <div class="form-group" id="options-group" style="display: none;">
+                <label>选项列表</label>
+                <div id="options-list"></div>
+                <button type="button" onclick="addOption()" style="margin-top: 10px;">+ 添加选项</button>
+            </div>
+            
+            <div class="form-group">
+                <label>标签（用逗号分隔）</label>
+                <input type="text" id="q-tags" placeholder="例如：背景资料, 常用">
+            </div>
+            
+            <div class="form-group">
+                <label>
+                    <input type="checkbox" id="q-shared"> 
+                    <span>🌐 共享给其他用户使用</span>
+                </label>
+            </div>
+            
+            <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                <button type="button" onclick="closeModal()" style="background: #6c757d;">取消</button>
+                <button type="submit" style="background: #28a745; color: white;">保存题目</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 版本历史弹窗 -->
+<div class="modal-overlay" id="history-modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>📜 版本演变历史</h2>
+            <button onclick="closeHistoryModal()" style="background: none; border: none; font-size: 20px; cursor: pointer;">&times;</button>
+        </div>
+        <div id="history-content"></div>
+        <div style="margin-top: 20px; text-align: right;">
+            <button onclick="closeHistoryModal()">关闭</button>
+        </div>
+    </div>
+</div>
+
+<!-- 使用情况弹窗 -->
+<div class="modal-overlay" id="usage-modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>📊 题目使用情况</h2>
+            <button onclick="closeUsageModal()" style="background: none; border: none; font-size: 20px; cursor: pointer;">&times;</button>
+        </div>
+        <div id="usage-content"></div>
+        <div style="margin-top: 20px; text-align: right;">
+            <button onclick="closeUsageModal()">关闭</button>
+        </div>
+    </div>
+</div>
+
+<!-- 跨问卷统计弹窗 -->
+<div class="modal-overlay" id="cross-stats-modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>📈 跨问卷统计分析</h2>
+            <button onclick="closeCrossStatsModal()" style="background: none; border: none; font-size: 20px; cursor: pointer;">&times;</button>
+        </div>
+        <div id="cross-stats-content"></div>
+        <div style="margin-top: 20px; text-align: right;">
+            <button onclick="closeCrossStatsModal()">关闭</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const token = localStorage.getItem('token');
+    let currentScope = 'my';
+    let currentType = '';
+    let currentTag = '';
+    let allQuestions = [];
+    let currentOptions = [];
+
+    // 初始化
+    document.addEventListener('DOMContentLoaded', () => {
+        if (!token) {
+            location.href = '/';
+            return;
+        }
+        loadQuestions();
+    });
+
+    function getAuthHeaders() {
+        return {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+        };
+    }
+
+    // 需求一、七：加载题库
+    async function loadQuestions() {
+        const listDiv = document.getElementById('questions-list');
+        listDiv.innerHTML = '<div style="text-align: center; padding: 40px; color: #999;">加载中...</div>';
+        
+        let url = `/api/questions/bank?scope=${currentScope}`;
+        if (currentType) url += `&q_type=${currentType}`;
+        if (currentTag) url += `&tag=${currentTag}`;
+        
+        
+        try {
+            const res = await fetch(url, { headers: getAuthHeaders() });
+            if (res.ok) {
+                allQuestions = await res.json();
+                renderList(allQuestions);
+                renderTags(allQuestions);
+            } else {
+                listDiv.innerHTML = '<div style="text-align: center; padding: 40px; color: #999;">暂无题目</div>';
+            }
+        } catch (e) {
+            console.error('加载失败:', e);
+            listDiv.innerHTML = '<div style="text-align: center; padding: 40px; color: #dc3545;">加载失败</div>';
+        }
+    }
+
+    function renderList(questions) {
+        const list = document.getElementById('questions-list');
+        
+        if (!questions || questions.length === 0) {
+            list.innerHTML = '<div style="text-align: center; padding: 40px; color: #999;">暂无题目，点击"新建题目"开始创建</div>';
+            return;
+        }
+
+        list.innerHTML = questions.map(q => {
+            const qId = q._id || q.id;
+            const options = q.options || [];
+            const tags = q.tags || [];
+            const version = q.version || 1;
+            const isLatest = q.is_latest !== false;
+            
+            return `
+                <div class="question-item">
+                    <div class="q-header">
+                        <div>
+                            <span class="version-tag">V${version}</span>
+                            ${!isLatest ? '<span style="background: #ffc107; color: #333; font-size: 11px; padding: 2px 6px; border-radius: 4px; margin-left: 5px;">历史版本</span>' : ''}
+                            ${q.is_shared ? '<span class="shared-badge">🌐 已共享</span>' : ''}
+                            <strong style="margin-left: 10px; font-size: 16px;">${escapeHtml(q.title)}</strong>
+                        </div>
+                        <span style="color: #999; font-size: 12px;">${getTypeText(q.type)}</span>
+                    </div>
+                    
+                    <div class="q-body">
+                        ${options.length > 0 
+                            ? '选项: ' + options.map(o => o.text || o).join(' | ') 
+                            : '（无选项）'}
+                        <div style="margin-top: 8px;">
+                            ${tags.map(t => `<span class="tag-pill" onclick="filterByTag('${t}')" style="cursor: pointer;">${t}</span>`).join('')}
+                        </div>
+                    </div>
+
+                    <div class="q-footer">
+                        <div class="stats-text">
+                            ${q.parent_id ? '📌 派生版本' : '✨ 初始版本'}
+                        </div>
+                        <div class="btn-group">
+                            <button style="background:#17a2b8; color:white;" onclick="viewUsage('${qId}')" title="查看使用情况">📋 使用情况</button>
+                            <button style="background:#6c757d; color:white;" onclick="viewHistory('${qId}')" title="版本历史">🕒 历史</button>
+                            <button style="background:#ffc107; color:#333;" onclick="editQuestion('${qId}')" title="创建新版本">📝 编辑</button>
+                            <button style="background:#007bff; color:white;" onclick="viewCrossStats('${qId}')" title="跨问卷统计">📊 统计</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function renderTags(questions) {
+        const allTags = [];
+        questions.forEach(q => {
+            if (q.tags) {
+                q.tags.forEach(t => { if (!allTags.includes(t)) allTags.push(t); });
+            }
+        });
+        
+        const container = document.getElementById('tag-container');
+        container.innerHTML = '<h4>🏷️ 常用标签</h4>' + 
+            '<button class="nav-btn" onclick="filterByTag(\'\')">全部标签</button>' +
+            allTags.slice(0, 15).map(t => 
+                `<button class="nav-btn" onclick="filterByTag('${t}')"># ${t}</button>`
+            ).join('');
+    }
+
+    function setScope(scope) {
+        currentScope = scope;
+        document.querySelectorAll('[data-scope]').forEach(b => b.classList.remove('active'));
+        document.querySelector(`[data-scope="${scope}"]`).classList.add('active');
+        loadQuestions();
+    }
+
+    function setType(type) {
+        currentType = type;
+        document.querySelectorAll('[data-type]').forEach(b => b.classList.remove('active'));
+        if (type) {
+            document.querySelector(`[data-type="${type}"]`).classList.add('active');
+        } else {
+            document.querySelector('[data-type=""]').classList.add('active');
+        }
+        loadQuestions();
+    }
+
+    function filterByTag(tag) {
+        currentTag = tag;
+        loadQuestions();
+    }
+
+    // 需求一、七：创建新题目
+    function openCreateModal() {
+        document.getElementById('modal-title').textContent = '新建题目';
+        document.getElementById('question-id').value = '';
+        document.getElementById('parent-id').value = '';
+        document.getElementById('q-title').value = '';
+        document.getElementById('q-type').value = 'single';
+        document.getElementById('q-tags').value = '';
+        document.getElementById('q-shared').checked = false;
+        currentOptions = [];
+        onTypeChange();
+        document.getElementById('question-modal').style.display = 'flex';
+    }
+
+    // 需求三、五：编辑题目（自动创建新版本）
+    function editQuestion(qId) {
+        const q = allQuestions.find(item => (item._id || item.id) === qId);
+        if (!q) return;
+        
+        if (confirm('编辑题目将创建新版本，原版本会被保留。确定继续吗？')) {
+            document.getElementById('modal-title').textContent = '编辑题目（将创建新版本）';
+            document.getElementById('question-id').value = '';
+            document.getElementById('parent-id').value = q._id || q.id;
+            document.getElementById('q-title').value = q.title || '';
+            document.getElementById('q-type').value = q.type || 'single';
+            document.getElementById('q-tags').value = (q.tags || []).join(', ');
+            document.getElementById('q-shared').checked = q.is_shared || false;
+            currentOptions = q.options || [];
+            onTypeChange();
+            document.getElementById('question-modal').style.display = 'flex';
+        }
+    }
+
+    function onTypeChange() {
+        const type = document.getElementById('q-type').value;
+        const group = document.getElementById('options-group');
+        if (type === 'single' || type === 'multiple') {
+            group.style.display = 'block';
+            renderOptionsEditor();
+        } else {
+            group.style.display = 'none';
+        }
+    }
+
+    function renderOptionsEditor() {
+        const list = document.getElementById('options-list');
+        list.innerHTML = currentOptions.map((opt, idx) => `
+            <div style="display: flex; gap: 5px; margin-bottom: 5px;">
+                <input type="text" value="${escapeHtml(opt.text || opt)}" placeholder="选项文本" 
+                       onchange="updateOption(${idx}, 'text', this.value)" style="flex: 2;">
+                <input type="text" value="${escapeHtml(opt.value || '')}" placeholder="值" 
+                       onchange="updateOption(${idx}, 'value', this.value)" style="flex: 1;">
+                <button type="button" onclick="removeOption(${idx})" style="background: #dc3545; padding: 5px;">删除</button>
+            </div>
+        `).join('');
+    }
+
+    function addOption() {
+        const newIdx = currentOptions.length + 1;
+        currentOptions.push({ text: `选项${newIdx}`, value: `opt_${newIdx}` });
+        renderOptionsEditor();
+    }
+
+    function updateOption(idx, field, value) {
+        if (!currentOptions[idx]) currentOptions[idx] = {};
+        currentOptions[idx][field] = value;
+    }
+
+    function removeOption(idx) {
+        currentOptions.splice(idx, 1);
+        renderOptionsEditor();
+    }
+
+    async function saveQuestion(event) {
+        event.preventDefault();
+        
+        const qId = document.getElementById('question-id').value;
+        const parentId = document.getElementById('parent-id').value;
+        const title = document.getElementById('q-title').value;
+        const type = document.getElementById('q-type').value;
+        const tagsStr = document.getElementById('q-tags').value;
+        const isShared = document.getElementById('q-shared').checked;
+        
+        const tags = tagsStr.split(',').map(t => t.trim()).filter(t => t);
+        
+        const data = {
+            title, type,
+            is_shared: isShared,
+            tags: tags,
+            options: (type === 'single' || type === 'multiple') ? currentOptions : [],
+            is_required: false
+        };
+        
+        let url = '/api/questions';
+        let method = 'POST';
+        
+        // ⭐ 关键：如果有 parentId，说明是编辑现有题目，应该调用 upgrade 接口创建新版本
+        if (parentId) {
+            url = `/api/questions/${parentId}/upgrade`;
+            method = 'PUT';
+        }
+        
+        try {
+            const res = await fetch(url, {
+                method,
+                headers: getAuthHeaders(),
+                body: JSON.stringify(data)
+            });
+            
+            if (res.ok) {
+                const result = await res.json();
+                alert(`保存成功！版本: V${result.version}`);
+                closeModal();
+                loadQuestions();
+            } else {
+                const err = await res.json();
+                alert('保存失败: ' + (err.detail || '未知错误'));
+            }
+        } catch (e) {
+            console.error('保存失败:', e);
+            alert('保存失败');
+        }
+    }
+
+    // 需求四：查看版本历史
+    async function viewHistory(qId) {
+        document.getElementById('history-modal').style.display = 'flex';
+        const content = document.getElementById('history-content');
+        content.innerHTML = '<p>加载中...</p>';
+        
+        try {
+            const res = await fetch(`/api/questions/${qId}/history`, {
+                headers: getAuthHeaders()
+            });
+            
+            if (res.ok) {
+                const history = await res.json();
+                content.innerHTML = `
+                    <div class="version-chain">
+                        ${history.map((v, idx) => `
+                            <div class="version-item ${idx === 0 ? 'current' : ''}">
+                                <strong>V${v.version}</strong>
+                                ${idx === 0 ? '<span style="color: #007bff; margin-left: 10px;">（当前版本）</span>' : ''}
+                                <div style="font-size: 12px; color: #666; margin-top: 5px;">
+                                    创建时间: ${new Date(v.created_at).toLocaleString()}
+                                </div>
+                                <div style="margin-top: 5px;">
+                                    <strong>标题:</strong> ${escapeHtml(v.title)}<br>
+                                    <strong>类型:</strong> ${getTypeText(v.type)}
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                    ${history.length > 1 ? '<p style="color: #666; margin-top: 15px;">💡 提示：不同版本可以同时被不同问卷使用</p>' : ''}
+                `;
+            } else {
+                content.innerHTML = '<p>暂无历史版本</p>';
+            }
+        } catch (e) {
+            content.innerHTML = '<p style="color: #dc3545;">加载失败</p>';
+        }
+    }
+
+    // 需求六：查看使用情况
+    async function viewUsage(qId) {
+        document.getElementById('usage-modal').style.display = 'flex';
+        const content = document.getElementById('usage-content');
+        content.innerHTML = '<p>加载中...</p>';
+        
+        try {
+            const res = await fetch(`/api/questions/${qId}/usage`, {
+                headers: getAuthHeaders()
+            });
+            
+            if (res.ok) {
+                const data = await res.json();
+                const surveys = data.surveys || [];
+                
+                content.innerHTML = `
+                    <div class="stats-summary">
+                        <p><strong>📊 使用统计</strong></p>
+                        <p>被 <strong>${data.usage_count || surveys.length}</strong> 个问卷使用</p>
+                        <p>其中已发布: <strong>${data.published_count || 0}</strong> 个</p>
+                    </div>
+                    ${surveys.length > 0 ? `
+                        <h4>使用该题目的问卷：</h4>
+                        ${surveys.map(s => `
+                            <div class="usage-item">
+                                <span>📋 ${escapeHtml(s.survey_title || s.title)}</span>
+                                <span style="color: ${s.is_published ? '#28a745' : '#999'};">
+                                    ${s.is_published ? '已发布' : '草稿'}
+                                </span>
+                            </div>
+                        `).join('')}
+                        <p style="margin-top: 15px; color: #666; font-size: 13px;">
+                            💡 提示：修改此题目时，需要创建新版本
+                        </p>
+                    ` : '<p>暂无问卷使用此题目</p>'}
+                `;
+            } else {
+                content.innerHTML = '<p>暂无使用数据</p>';
+            }
+        } catch (e) {
+            content.innerHTML = '<p style="color: #dc3545;">加载失败</p>';
+        }
+    }
+
+    // 需求八：跨问卷统计
+    async function viewCrossStats(qId) {
+        document.getElementById('cross-stats-modal').style.display = 'flex';
+        const content = document.getElementById('cross-stats-content');
+        content.innerHTML = '<p>加载中...</p>';
+        
+        try {
+            const res = await fetch(`/api/stats/question/${qId}/cross-survey`, {
+                headers: getAuthHeaders()
+            });
+            
+            if (res.ok) {
+                const data = await res.json();
+                
+                let html = `
+                    <div class="stats-summary">
+                        <h3>📊 ${escapeHtml(data.question_title)}</h3>
+                        <p>总回答数: <strong>${data.total_responses}</strong> | 涉及问卷: <strong>${data.surveys_count}</strong> 份</p>
+                    </div>
+                `;
+                
+                if (data.question_type === 'single' || data.question_type === 'multiple') {
+                    const dist = data.distribution || [];
+                    html += '<h4>选项分布</h4>';
+                    dist.forEach(d => {
+                        html += `
+                            <div class="usage-item">
+                                <span>${escapeHtml(d.text)}</span>
+                                <span><strong>${d.count}</strong> 人 (${d.percentage}%)</span>
+                            </div>
+                        `;
+                    });
+                } else if (data.question_type === 'number') {
+                    const stats = data.statistics || {};
+                    html += `
+                        <p>平均值: ${stats.average || 0}</p>
+                        <p>最小值: ${stats.min || 0}</p>
+                        <p>最大值: ${stats.max || 0}</p>
+                    `;
+                } else {
+                    const answers = data.answers || [];
+                    html += `<p>共 ${data.total_responses} 条回答</p>`;
+                }
+                
+                content.innerHTML = html;
+            } else {
+                content.innerHTML = '<p>暂无统计数据</p>';
+            }
+        } catch (e) {
+            content.innerHTML = '<p style="color: #dc3545;">加载失败</p>';
+        }
+    }
+
+    function closeModal() {
+        document.getElementById('question-modal').style.display = 'none';
+    }
+
+    function closeHistoryModal() {
+        document.getElementById('history-modal').style.display = 'none';
+    }
+
+    function closeUsageModal() {
+        document.getElementById('usage-modal').style.display = 'none';
+    }
+
+    function closeCrossStatsModal() {
+        document.getElementById('cross-stats-modal').style.display = 'none';
+    }
+
+    function getTypeText(type) {
+        const map = {
+            'single': '单选题',
+            'multiple': '多选题',
+            'text': '文本填空',
+            'number': '数字填空'
+        };
+        return map[type] || type;
+    }
+
+    function escapeHtml(text) {
+        if (!text) return '';
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    // 点击模态框背景关闭
+    document.addEventListener('click', function(e) {
+        if (e.target.classList.contains('modal-overlay')) {
+            e.target.style.display = 'none';
+        }
+    });
+</script>
+
+</body>
+</html>

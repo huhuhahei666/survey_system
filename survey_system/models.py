@@ -72,15 +72,25 @@ def generate_survey_id():
     """生成唯一问卷ID"""
     return ''.join(random.choices(string.ascii_lowercase + string.digits, k=8))
 
+class SurveyQuestionRef(BaseModel):
+    """问卷引用的题目结构"""
+    question_id: PyObjectId  # 指向具体版本的 Question ID
+    order: int               # 在本问卷中的顺序
+
 class Survey(BaseModel):
     id: Optional[PyObjectId] = Field(default=None, alias="_id")
     survey_id: str = Field(default_factory=generate_survey_id)
     user_id: PyObjectId
     title: str
     description: str = ""
+    
+    # 关键修改：存储题目引用列表
+    # 需求三：问卷一旦发布，这里的 question_id 就不再改变，从而锁定版本
+    questions: List[SurveyQuestionRef] = []
+    
     allow_anonymous: bool = False
     is_published: bool = False
-    is_active: bool = True  #增加
+    is_active: bool = True
     deadline: Optional[datetime] = None
     created_at: datetime = Field(default_factory=datetime.now)
     
@@ -92,6 +102,8 @@ class Survey(BaseModel):
 class SurveyCreate(BaseModel):
     title: str
     description: str = ""
+    # 创建时可以从题库直接选择 ID 列表
+    question_ids: List[PyObjectId] = []
     allow_anonymous: bool = False
     deadline: Optional[datetime] = None
 
@@ -148,28 +160,45 @@ class LogicRule(BaseModel):
     conditions: Union[str, List[str], float, int]
     target: int
 
+# ============ 题目模型 (支持题库与版本化) ============
+
 class Question(BaseModel):
     id: Optional[PyObjectId] = Field(default=None, alias="_id")
-    survey_id: PyObjectId
-    question_order: int
+    # 基础信息
+    creator_id: PyObjectId  # 题目创建者
     type: str  # single, multiple, text, number
     title: str
-    is_required: bool = False
     options: List[Option] = []
+    
+    # 需求一、二：题库与共享
+    is_shared: bool = False  # 是否分享给他人使用
+    tags: List[str] = []     # 题库分类标签
+    
+    # 需求三、四、五：版本控制
+    version: int = Field(default=1) 
+    parent_id: Optional[PyObjectId] = None  # 记录该题是从哪个题目 ID 改过来的
+    is_latest: bool = True  # 是否为该系列的最新版本
+    
+    # 问卷内的特定配置 (注意：逻辑规则和必填项通常随题目走，也可以移到 Survey 引用里)
+    is_required: bool = False
     validation: Optional[ValidationRule] = None
     logic_rules: List[LogicRule] = []
     
+    created_at: datetime = Field(default_factory=datetime.now)
+
     model_config = ConfigDict(
         arbitrary_types_allowed=True,
         populate_by_name=True
     )
 
+# 用于创建新题目的模型
 class QuestionCreate(BaseModel):
-    question_order: int
     type: str
     title: str
     is_required: bool = False
+    is_shared: bool = False
     options: List[Option] = []
+    tags: List[str] = []
     validation: Optional[ValidationRule] = None
     logic_rules: List[LogicRule] = []
 
@@ -195,8 +224,9 @@ class QuestionResponse(BaseModel):
 
 # ============ 回答模型 ============
 class Answer(BaseModel):
-    # 使用统一的 PyObjectId 自动处理字符串与 ObjectId 的转换
     question_id: PyObjectId 
+    # 将其设为可选，允许前端不传，由后端在 submit_response 中补全
+    root_question_id: Optional[PyObjectId] = None 
     answer: Any
     
     model_config = ConfigDict(

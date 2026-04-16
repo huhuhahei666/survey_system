@@ -168,7 +168,19 @@
                 if (res.ok) {
                     surveyData = await res.json();
                     questions = surveyData.questions;
-                    questions.sort((a, b) => a.question_order - b.question_order);
+                    // ⭐ 使用 order 字段排序（兼容 question_order）
+                    questions.sort((a, b) => {
+                        const orderA = a.order !== undefined ? a.order : a.question_order;
+                        const orderB = b.order !== undefined ? b.order : b.question_order;
+                        return orderA - orderB;
+                    });
+                    // ⭐ 确保每个题目都有 order 字段
+                    questions.forEach((q, idx) => {
+                        if (q.order === undefined && q.question_order === undefined) {
+                            q.order = idx;
+                            q.question_order = idx;
+                        }
+                    });
                     
                     document.getElementById('survey-title').textContent = surveyData.title;
                     document.getElementById('survey-desc').textContent = surveyData.description;
@@ -202,11 +214,12 @@
             if (!question) return;
             
             const savedAnswer = answers[question.id] || null;
+            const displayOrder = question.order !== undefined ? question.order : question.question_order;
             
             let html = `
                 <div class="question-container">
                     <div class="question-title">
-                        第 ${question.question_order} 题 / 共 ${questions.length} 题
+                        第 ${displayOrder} 题 / 共 ${questions.length} 题
                         ${question.is_required ? '<span class="required">*必答</span>' : ''}
                         <hr>
                         ${escapeHtml(question.title)}

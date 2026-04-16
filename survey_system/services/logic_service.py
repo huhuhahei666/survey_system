@@ -1,172 +1,213 @@
-from typing import List, Dict, Any, Optional,Union
-from models import Question, Answer
+from typing import List, Dict, Any, Optional, Union, Tuple
+from bson import ObjectId
 import operator
 
 class LogicService:
-    """跳转逻辑服务"""
+    """跳转逻辑与验证服务"""
     
     @staticmethod
     def get_next_question(
         current_question: dict,
         answer: Any,
-        questions: List[dict]
+        all_questions: List[dict]
     ) -> Optional[dict]:
         """
         根据当前题目和答案确定下一题
         """
         next_order = None
-        logic_rules = current_question.get('logic_rules', [])
         
-        # 1. 尝试匹配 logic_rules (通用逻辑：支持数字填空、多选、单选)
+        # 统一转换 logic_rules，确保无论是 dict 还是 Pydantic 对象都能读取
+        raw_rules = current_question.get('logic_rules', [])
+        logic_rules = []
+        for r in raw_rules:
+            if isinstance(r, dict):
+                logic_rules.append(r)
+            elif hasattr(r, 'model_dump'): # Pydantic v2
+                logic_rules.append(r.model_dump())
+            else:
+                # 最后的保底尝试转换
+                logic_rules.append(dict(r) if iter(r) else {})
+    
+        # 1. 匹配 logic_rules (优先逻辑)
         for rule in logic_rules:
+            # 确保拿到的是 dict 后的标准读取方式
             cond_type = rule.get('condition_type', 'option')
             op = rule.get('operator', '==')
             target_val = rule.get('conditions')
             jump_target = rule.get('target')
-
+    
+            if target_val is None or jump_target is None:
+                continue
+    
             try:
-                if cond_type == 'number':
-                    # 数字跳转逻辑
+                # 数值跳转逻辑
+                if cond_type == 'number' and answer is not None:
                     num_answer = float(answer)
-                    threshold = float(target_val)
+                    # target_val 可能是列表或单个值，按需求取第一个或直接转换
+                    threshold = float(target_val[0]) if isinstance(target_val, list) else float(target_val)
                     
-                    # 定义运算符映射
                     ops = {
-                        '>': operator.gt,
-                        '<': operator.lt,
-                        '>=': operator.ge,
-                        '<=': operator.le,
-                        '==': operator.eq,
-                        '!=': operator.ne
+                        '>': operator.gt, '<': operator.lt,
+                        '>=': operator.ge, '<=': operator.le,
+                        '==': operator.eq, '!=': operator.ne
                     }
                     
                     if ops.get(op, operator.eq)(num_answer, threshold):
                         next_order = jump_target
                         break
-
+    
+                # 选项跳转逻辑
                 elif cond_type == 'option':
-                    # 选项跳转逻辑 
                     if op == 'contains':
-                        # 多选：用户选中的集合包含规则要求的集合
-                        if isinstance(answer, list) and set(target_val).issubset(set(answer)):
+                        # 处理多选题答案包含
+                        ans_set = set(map(str, answer)) if isinstance(answer, list) else {str(answer)}
+                        target_set = set(map(str, target_val)) if isinstance(target_val, list) else {str(target_val)}
+                        if target_set.issubset(ans_set):
                             next_order = jump_target
                             break
                     elif op == '==':
-                        # 单选：完全匹配
                         if str(answer) == str(target_val):
                             next_order = jump_target
                             break
-            except (ValueError, TypeError):
-                continue # 如果转换失败，跳过该条规则
+            except (ValueError, TypeError, ZeroDivisionError):
+                continue
 
-        # 2. 如果 logic_rules 没匹配到，且是单选题，兼容旧的 Option 级跳转
-        if next_order is None and current_question['type'] == 'single':
-            for option in current_question.get('options', []):
-                if str(option['value']) == str(answer) and option.get('next_question'):
-                    next_order = option['next_question']
+        # 2. 兼容旧的 Option 级直接跳转
+        if next_order is None and current_question.get('type') == 'single':
+            options = current_question.get('options', [])
+            for opt in options:
+                opt_val = opt.get('value') if isinstance(opt, dict) else getattr(opt, 'value', None)
+                opt_next = opt.get('next_question') if isinstance(opt, dict) else getattr(opt, 'next_question', None)
+                if opt_val is not None and str(opt_val) == str(answer) and opt_next:
+                    next_order = opt_next
                     break
 
         # 3. 根据 next_order 找到题目对象
-        if next_order:
-            for q in questions:
-                if q['question_order'] == next_order:
+        if next_order is not None:
+            for q in all_questions:
+                # 使用 order 字段匹配
+                q_order = q.get('order', q.get('question_order', 0))
+                if q_order == next_order:
                     return q
         
-        # 4. 默认逻辑：如果没有触发跳转，返回下一序号的题目
-        for q in questions:
-            if q['question_order'] == current_question['question_order'] + 1:
+        # 4. 默认逻辑：返回下一题
+        current_order = current_question.get('order', current_question.get('question_order', 0))
+        for q in all_questions:
+            q_order = q.get('order', q.get('question_order', 0))
+            if q_order > current_order:
                 return q
         
-        return None  # 问卷结束
-    
+        return None
+
     @staticmethod
-    def validate_answer(question: dict, answer: Any) -> tuple[bool, str]:
-        """
-        验证答案是否符合题目要求
-        返回 (是否有效, 错误信息)
-        """
-        # 必填验证
-        if question.get('is_required'):
-            if not answer or (isinstance(answer, list) and len(answer) == 0):
+    def validate_answer(question: dict, answer: Any) -> Tuple[bool, str]:
+        """验证答案合法性"""
+        is_required = question.get('is_required', False)
+        if is_required:
+            if answer is None or answer == "" or (isinstance(answer, list) and len(answer) == 0):
                 return False, "此题必须回答"
         
-        # 根据题型验证
-        q_type = question['type']
-        validation = question.get('validation', {})
-        
+        if not is_required and (answer is None or answer == ""):
+            return True, ""
+
+        q_type = question.get('type')
+        validation = question.get('validation') or {}
+        if not isinstance(validation, dict) and hasattr(validation, 'dict'):
+            validation = validation.dict()
+
         if q_type == 'single':
-            # 单选题：验证答案是否在选项中
-            if answer:
-                valid_options = [opt['value'] for opt in question.get('options', [])]
-                if answer not in valid_options:
-                    return False, "无效的选项"
+            options = question.get('options', [])
+            valid_vals = [str(opt.get('value') if isinstance(opt, dict) else getattr(opt, 'value', '')) 
+                          for opt in options]
+            if str(answer) not in valid_vals:
+                return False, "无效的选项"
                     
         elif q_type == 'multiple':
-            # 多选题：验证选择数量
-            if answer and isinstance(answer, list):
-                count = len(answer)
-                min_choices = validation.get('min_choices')
-                max_choices = validation.get('max_choices')
-                exact_choices = validation.get('exact_choices')
-                
-                if exact_choices is not None and count != exact_choices:
-                    return False, f"必须选择 {exact_choices} 个选项"
-                if min_choices is not None and count < min_choices:
-                    return False, f"至少选择 {min_choices} 个选项"
-                if max_choices is not None and count > max_choices:
-                    return False, f"最多选择 {max_choices} 个选项"
+            if not isinstance(answer, list):
+                return False, "回答格式错误"
+            
+            count = len(answer)
+            if validation.get('exact_choices') and count != validation['exact_choices']:
+                return False, f"必须选择 {validation['exact_choices']} 个选项"
+            if validation.get('min_choices') and count < validation['min_choices']:
+                return False, f"至少选择 {validation['min_choices']} 个选项"
+            if validation.get('max_choices') and count > validation['max_choices']:
+                return False, f"最多选择 {validation['max_choices']} 个选项"
                     
         elif q_type == 'text':
-            # 文本填空：验证长度
-            if answer and isinstance(answer, str):
-                length = len(answer)
-                min_len = validation.get('min_length')
-                max_len = validation.get('max_length')
-                
-                if min_len is not None and length < min_len:
-                    return False, f"最少输入 {min_len} 个字符"
-                if max_len is not None and length > max_len:
-                    return False, f"最多输入 {max_len} 个字符"
+            text_str = str(answer)
+            length = len(text_str)
+            if validation.get('min_length') and length < validation['min_length']:
+                return False, f"最少输入 {validation['min_length']} 个字符"
+            if validation.get('max_length') and length > validation['max_length']:
+                return False, f"最多输入 {validation['max_length']} 个字符"
                     
         elif q_type == 'number':
-            # 数字填空：验证范围
             try:
-                num = float(answer) if answer else None
-                if num is not None:
-                    min_val = validation.get('min_value')
-                    max_val = validation.get('max_value')
-                    must_be_integer = validation.get('must_be_integer')
-                    
-                    if must_be_integer and not float(num).is_integer():
-                        return False, "必须为整数"
-                    if min_val is not None and num < min_val:
-                        return False, f"最小值不能小于 {min_val}"
-                    if max_val is not None and num > max_val:
-                        return False, f"最大值不能大于 {max_val}"
+                num = float(answer)
+                if validation.get('must_be_integer') and not num.is_integer():
+                    return False, "必须为整数"
+                if validation.get('min_value') is not None and num < validation['min_value']:
+                    return False, f"最小值不能小于 {validation['min_value']}"
+                if validation.get('max_value') is not None and num > validation['max_value']:
+                    return False, f"最大值不能大于 {validation['max_value']}"
             except (ValueError, TypeError):
                 return False, "请输入有效的数字"
         
         return True, ""
 
+
 class SurveyService:
-    """问卷服务"""
+    """问卷服务 - 修复跳转逻辑"""
     
     @staticmethod
-    async def get_questions_with_logic(survey_id, db):
-        """获取带跳转逻辑的题目列表"""
-        questions = await db.questions.find(
-            {"survey_id": survey_id}
-        ).sort("question_order", 1).to_list(None)
-        return questions
+    async def get_questions_with_logic(survey_id: str, db):
+        """获取带跳转逻辑的题目列表（修复版）"""
+        # 获取问卷文档
+        survey_doc = await db.surveys.find_one({"survey_id": survey_id})
+        if not survey_doc:
+            return []
+        
+        # 使用 questions 字段（新格式）
+        question_refs = survey_doc.get("questions", [])
+        if not question_refs:
+            return []
+        
+        # 按 order 排序
+        question_refs.sort(key=lambda x: x.get("order", 0))
+        
+        # 获取所有引用的题目
+        q_ids = [ref.get("question_id") for ref in question_refs if ref.get("question_id")]
+        if not q_ids:
+            return []
+        
+        cursor = db.questions.find({"_id": {"$in": q_ids}})
+        question_docs = await cursor.to_list(None)
+        
+        # 构建 ID 到文档的映射
+        q_map = {str(doc["_id"]): doc for doc in question_docs}
+        
+        # 按 order 顺序返回题目
+        ordered_questions = []
+        for ref in question_refs:
+            q_id = ref.get("question_id")
+            if q_id and str(q_id) in q_map:
+                q = q_map[str(q_id)].copy()
+                q["_id"] = str(q["_id"])
+                q["id"] = str(q["_id"])
+                q["order"] = ref.get("order", 0)
+                q["question_order"] = ref.get("order", 0)  # 兼容旧字段
+                ordered_questions.append(q)
+        
+        return ordered_questions
     
     @staticmethod
     async def get_next_question_after_answer(
         current_question: dict,
         answer: Any,
-        survey_id,
+        survey_id: str,
         db
     ):
         """获取下一题"""
         questions = await SurveyService.get_questions_with_logic(survey_id, db)
         return LogicService.get_next_question(current_question, answer, questions)
-

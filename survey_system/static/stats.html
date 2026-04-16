@@ -178,80 +178,175 @@ function renderStats(data) {
     `;
 
     data.questions.forEach((q, index) => {
-
         html += `<div class="question-card">`;
         html += `<h3>${q.title}</h3>`;
 
-        // ===== 单选 / 多选（柱状图）=====
-        if (q.type === 'single' || q.type === 'multiple') {
-
+        // ===== 单选题 =====
+        if (q.type === 'single') {
             const labels = [];
             const counts = [];
-
+            
+            // ⭐ 从 q.data 获取数据，而不是 q.options
+            const statData = q.data || [];
+            
             html += `<canvas id="chart-${index}" height="120"></canvas>`;
-
-            for (const key in q.options) {
-                const opt = q.options[key];
-
-                labels.push(key);
-                counts.push(opt.count);
-
+            
+            statData.forEach(item => {
+                labels.push(item.text || item.option_text || '未知');
+                counts.push(item.count || 0);
+                
                 html += `
                     <div class="stat-row">
-                        <span>${key}</span>
+                        <span>${item.text || item.option_text}</span>
                         <span>
-                            <span class="stat-value">${opt.count}</span> 人
-                            <span class="stat-percent">(${opt.percentage}%)</span>
+                            <span class="stat-value">${item.count || 0}</span> 人
+                            <span class="stat-percent">(${item.percentage || 0}%)</span>
                         </span>
                     </div>
                 `;
-            }
-
+            });
+            
             // 延迟绘图
             setTimeout(() => {
-                new Chart(document.getElementById(`chart-${index}`), {
-                    type: 'bar',
-                    data: {
-                        labels: labels,
-                        datasets: [{
-                            label: '人数',
-                            data: counts
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        plugins: {
-                            legend: { display: false }
+                const canvas = document.getElementById(`chart-${index}`);
+                if (canvas) {
+                    new Chart(canvas, {
+                        type: 'bar',
+                        data: {
+                            labels: labels,
+                            datasets: [{
+                                label: '人数',
+                                data: counts,
+                                backgroundColor: 'rgba(0, 123, 255, 0.7)',
+                                borderColor: 'rgba(0, 123, 255, 1)',
+                                borderWidth: 1
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: true,
+                            plugins: {
+                                legend: { display: false }
+                            },
+                            scales: {
+                                y: {
+                                    beginAtZero: true,
+                                    ticks: { stepSize: 1 }
+                                }
+                            }
                         }
-                    }
-                });
-            }, 0);
+                    });
+                }
+            }, 100);
         }
 
-        // ===== 文本 =====
-        if (q.type === 'text') {
-            html += `<div>`;
-            (q.answers || []).slice(0, 10).forEach(a => {
-                html += `<div class="text-answer">${a}</div>`;
+        // ===== 多选题 =====
+        else if (q.type === 'multiple') {
+            const labels = [];
+            const counts = [];
+            
+            const statData = q.data || [];
+            
+            html += `<canvas id="chart-${index}" height="120"></canvas>`;
+            
+            statData.forEach(item => {
+                labels.push(item.text || item.option_text || '未知');
+                counts.push(item.count || 0);
+                
+                html += `
+                    <div class="stat-row">
+                        <span>${item.text || item.option_text}</span>
+                        <span>
+                            <span class="stat-value">${item.count || 0}</span> 人
+                            <span class="stat-percent">(${item.percentage || 0}%)</span>
+                        </span>
+                    </div>
+                `;
             });
+            
+            // 显示总答题人数
+            if (q.total_respondents) {
+                html += `<div style="margin-top: 10px; color: #666; font-size: 13px;">📊 答题人数: ${q.total_respondents} 人</div>`;
+            }
+            
+            setTimeout(() => {
+                const canvas = document.getElementById(`chart-${index}`);
+                if (canvas) {
+                    new Chart(canvas, {
+                        type: 'bar',
+                        data: {
+                            labels: labels,
+                            datasets: [{
+                                label: '选择人数',
+                                data: counts,
+                                backgroundColor: 'rgba(40, 167, 69, 0.7)',
+                                borderColor: 'rgba(40, 167, 69, 1)',
+                                borderWidth: 1
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            plugins: {
+                                legend: { display: false }
+                            },
+                            scales: {
+                                y: {
+                                    beginAtZero: true,
+                                    ticks: { stepSize: 1 }
+                                }
+                            }
+                        }
+                    });
+                }
+            }, 100);
+        }
+
+        // ===== 文本题 =====
+        else if (q.type === 'text') {
+            const answers = q.answers || [];
+            const totalCount = q.total_count || answers.length;
+            
+            html += `<div style="margin-bottom: 10px; color: #666;">📝 共 ${totalCount} 条回答</div>`;
+            html += `<div>`;
+            answers.slice(0, 20).forEach(a => {
+                html += `<div class="text-answer">${escapeHtml(a)}</div>`;
+            });
+            if (answers.length > 20) {
+                html += `<div class="text-answer" style="color: #999;">... 还有 ${answers.length - 20} 条回答</div>`;
+            }
             html += `</div>`;
         }
 
-        // ===== 数值 =====
-        if (q.type === 'number') {
+        // ===== 数字题 =====
+        else if (q.type === 'number') {
+            const nums = q.answers || [];
+            const total = q.total_count || nums.length;
+            const avg = q.average || 0;
+            const min = q.min || 0;
+            const max = q.max || 0;
+            const sum = q.sum || 0;
+            
             html += `
                 <div class="number-grid">
                     <div class="number-box">
+                        <div class="label">总回答数</div>
+                        <div class="value">${total}</div>
+                    </div>
+                    <div class="number-box">
                         <div class="label">平均值</div>
-                        <div class="value">${q.average}</div>
+                        <div class="value">${avg.toFixed(2)}</div>
+                    </div>
+                    <div class="number-box">
+                        <div class="label">总和</div>
+                        <div class="value">${sum.toFixed(2)}</div>
                     </div>
                     <div class="number-box">
                         <div class="label">最小值</div>
-                        <div class="value">${q.min}</div>
+                        <div class="value">${min}</div>
                     </div>
                     <div class="number-box">
                         <div class="label">最大值</div>
-                        <div class="value">${q.max}</div>
+                        <div class="value">${max}</div>
                     </div>
                 </div>
             `;
@@ -261,6 +356,14 @@ function renderStats(data) {
     });
 
     container.innerHTML = html;
+}
+
+// 添加 escapeHtml 函数
+function escapeHtml(text) {
+    if (!text) return '';
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
 }
 
 loadStats();

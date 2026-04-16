@@ -1,305 +1,431 @@
 <!DOCTYPE html>
-
 <html>
 <head>
     <meta charset="UTF-8">
     <title>问卷系统</title>
     <link rel="stylesheet" href="/static/style.css">
+    <style>
+        /* 题库入口按钮样式 */
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .library-entry-btn {
+            background: #6f42c1;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .library-entry-btn:hover {
+            background: #5a32a3;
+        }
+        
+        .survey-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 25px;
+            border-radius: 8px;
+            width: 90%;
+            max-width: 500px;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        .form-group input, .form-group textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+
+        .form-group textarea {
+            min-height: 80px;
+            resize: vertical;
+        }
+
+        .checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+        }
+
+        .modal-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .btn-primary {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .btn-primary:hover { background: #0056b3; }
+        .btn-secondary:hover { background: #545b62; }
+    </style>
 </head>
 <body>
     <div class="container">
         <h1>📝 问卷系统</h1>
 
-
-    <div id="login-section">
-        <h2>登录</h2>
-        <input type="text" id="username" placeholder="用户名">
-        <input type="password" id="password" placeholder="密码">
-        <button onclick="login()">登录</button>
-        <button onclick="showRegister()">注册</button>
-    </div>
-    
-    <div id="register-section" style="display:none">
-        <h2>注册</h2>
-        <input type="text" id="reg-username" placeholder="用户名">
-        <input type="password" id="reg-password" placeholder="密码">
-        <button onclick="register()">注册</button>
-        <button onclick="hideRegister()">取消</button>
-    </div>
-    
-    <div id="survey-section" style="display:none">
-        <h2>我的问卷</h2>
-        <button onclick="showCreateForm()">+ 创建问卷</button>
-        <button onclick="logout()" style="margin-left:10px;background:#dc3545;">退出登录</button>
-        <div id="survey-list"></div>
-    </div>
-    
-    <div id="modal-overlay" class="modal-overlay" style="display:none">
-        <div id="create-form" class="modal-content">
-            <h2>✨ 创建新问卷</h2>
-            <div class="form-group">
-                <input type="text" id="survey-title" placeholder="请输入问卷标题">
+        <div id="login-section">
+            <h2>登录</h2>
+            <input type="text" id="username" placeholder="用户名">
+            <input type="password" id="password" placeholder="密码">
+            <button onclick="login()">登录</button>
+            <button onclick="showRegister()">注册</button>
+        </div>
+        
+        <div id="register-section" style="display:none">
+            <h2>注册</h2>
+            <input type="text" id="reg-username" placeholder="用户名">
+            <input type="password" id="reg-password" placeholder="密码">
+            <button onclick="register()">注册</button>
+            <button onclick="hideRegister()">取消</button>
+        </div>
+        
+        <div id="survey-section" style="display:none">
+            <div class="survey-header">
+                <h2>我的问卷</h2>
+                <div class="header-actions">
+                    <button class="library-entry-btn" onclick="goToLibrary()">
+                        📚 题目库
+                    </button>
+                    <button onclick="showCreateForm()">+ 创建问卷</button>
+                    <button onclick="logout()" style="margin-left:10px;background:#dc3545;">退出登录</button>
+                </div>
             </div>
-            <div class="form-group">
-                <textarea id="survey-desc" placeholder="请输入问卷说明（可选）"></textarea>
-            </div>
-            <div class="form-group">
-                <label class="checkbox-label">
-                    <input type="checkbox" id="allow-anonymous"> 允许匿名填写
-                </label>
-            </div>
-            <div class="modal-footer">
-                <button class="btn-secondary" onclick="hideCreateForm()">取消</button>
-                <button class="btn-primary" onclick="createSurvey()">立即创建</button>
+            <div id="survey-list"></div>
+        </div>
+        
+        <!-- 创建问卷弹窗 -->
+        <div id="modal-overlay" class="modal-overlay" style="display:none">
+            <div id="create-form" class="modal-content">
+                <h2>✨ 创建新问卷</h2>
+                <div class="form-group">
+                    <input type="text" id="survey-title" placeholder="请输入问卷标题">
+                </div>
+                <div class="form-group">
+                    <textarea id="survey-desc" placeholder="请输入问卷说明（可选）"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="allow-anonymous"> 允许匿名填写
+                    </label>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn-secondary" onclick="hideCreateForm()">取消</button>
+                    <button class="btn-primary" onclick="createSurvey()">立即创建</button>
+                </div>
             </div>
         </div>
     </div>
-</div>
 
-<script>
-    // 统一获取 token
-    function getToken() {
-        return localStorage.getItem('token');
-    }
+    <script>
+        // 统一获取 token
+        function getToken() {
+            return localStorage.getItem('token');
+        }
 
-    // 统一请求头
-    function getAuthHeaders() {
-        return {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${getToken()}`
+        // 统一请求头
+        function getAuthHeaders() {
+            return {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${getToken()}`
+            };
+        }
+
+        // 页面加载自动登录
+        window.onload = function () {
+            const token = getToken();
+            if (token) {
+                document.getElementById('login-section').style.display = 'none';
+                document.getElementById('survey-section').style.display = 'block';
+                loadSurveys();
+            }
         };
-    }
 
-    // 页面加载自动登录
-    window.onload = function () {
-        const token = getToken();
-        if (token) {
-            document.getElementById('login-section').style.display = 'none';
-            document.getElementById('survey-section').style.display = 'block';
-            loadSurveys();
-        }
-    };
-
-    async function login() {
-        const username = document.getElementById('username').value;
-        const password = document.getElementById('password').value;
-        
-        const res = await fetch('/api/auth/login', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({username, password})
-        });
-        
-        if (res.ok) {
-        const data = await res.json();
-        localStorage.setItem('token', data.access_token);
-        
-        // 新增跳转逻辑
-        const urlParams = new URLSearchParams(window.location.search);
-        const returnTo = urlParams.get('return_to');
-        
-        if (returnTo) {
-            // 如果有回跳地址（如：/fill/abcd），则跳转过去
-            window.location.href = decodeURIComponent(returnTo);
-            return; // 阻止后续代码执行
-        }
-
-        document.getElementById('login-section').style.display = 'none';
-        document.getElementById('survey-section').style.display = 'block';
-        loadSurveys();
-        } else {
-           alert("登录失败");
-        }
-    }
-    
-    async function register() {
-        const username = document.getElementById('reg-username').value;
-        const password = document.getElementById('reg-password').value;
-        
-        const res = await fetch('/api/auth/register', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({username, password})
-        });
-        
-        if (res.ok) {
-            alert('注册成功，请登录');
-            hideRegister();
-        } else {
-            alert('注册失败');
-        }
-    }
-    
-    async function loadSurveys() {
-        const token = getToken();
-        if (!token) {
-            logout();
-            return;
-        }
-    
-        try {
-            const res = await fetch('/api/surveys', {
-                headers: getAuthHeaders()
+        async function login() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            
+            const res = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({username, password})
             });
-    
-            if (res.status === 401) {
+            
+            if (res.ok) {
+                const data = await res.json();
+                localStorage.setItem('token', data.access_token);
+                
+                const urlParams = new URLSearchParams(window.location.search);
+                const returnTo = urlParams.get('return_to');
+                
+                if (returnTo) {
+                    window.location.href = decodeURIComponent(returnTo);
+                    return;
+                }
+
+                document.getElementById('login-section').style.display = 'none';
+                document.getElementById('survey-section').style.display = 'block';
+                loadSurveys();
+            } else {
+                alert("登录失败");
+            }
+        }
+        
+        async function register() {
+            const username = document.getElementById('reg-username').value;
+            const password = document.getElementById('reg-password').value;
+            
+            const res = await fetch('/api/auth/register', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({username, password})
+            });
+            
+            if (res.ok) {
+                alert('注册成功，请登录');
+                hideRegister();
+            } else {
+                alert('注册失败');
+            }
+        }
+        
+        async function loadSurveys() {
+            const token = getToken();
+            if (!token) {
                 logout();
                 return;
             }
-    
-            const surveys = await res.json();
-            const listDiv = document.getElementById('survey-list');
-            listDiv.innerHTML = '';
-    
-            if (surveys.length === 0) {
-                listDiv.innerHTML = '<p style="color: #666;">你还没有创建任何问卷，点击上方按钮开始吧！</p>';
-                return;
+        
+            try {
+                const res = await fetch('/api/surveys', {
+                    headers: getAuthHeaders()
+                });
+        
+                if (res.status === 401) {
+                    logout();
+                    return;
+                }
+        
+                const surveys = await res.json();
+                const listDiv = document.getElementById('survey-list');
+                listDiv.innerHTML = '';
+        
+                if (surveys.length === 0) {
+                    listDiv.innerHTML = '<p style="color: #666;">你还没有创建任何问卷，点击上方按钮开始吧！</p>';
+                    return;
+                }
+        
+                surveys.forEach(survey => {
+                    const sid = survey.survey_id || survey.id;
+                    
+                    let statusActionHtml = '';
+                    if (!survey.is_published) {
+                        statusActionHtml = `<button onclick="publishSurvey('${sid}')" style="background: #007bff; color: white;">🚀 发布</button>`;
+                    } else if (survey.is_active) {
+                        statusActionHtml = `<button onclick="closeSurvey('${sid}')" style="background: #dc3545; color: white;">⛔ 停止收集</button>`;
+                    } else {
+                        statusActionHtml = `<button disabled style="background: #666; color: white;">❌ 已停止</button>`;
+                    }
+                
+                    const card = document.createElement('div');
+                    card.className = 'survey-card';
+                    card.style = "border: 1px solid #ddd; padding: 15px; margin: 10px 0; border-radius: 8px; background: white;";
+                    card.innerHTML = `
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                            <div>
+                                <h3 style="margin-top: 0;">${escapeHtml(survey.title)}</h3>
+                                <p style="color: #666;">${escapeHtml(survey.description) || '无描述'}</p>
+                                <small style="color: #888;">📊 ${survey.question_count || 0} 题 · 📝 ${survey.response_count || 0} 份回答</small>
+                            </div>
+                            <span style="font-size: 12px; padding: 4px 8px; border-radius: 4px; background: #eee;">
+                                ${survey.is_published ? (survey.is_active ? '🟢 收集中' : '🔴 已停止') : '⚪ 草稿'}
+                            </span>
+                        </div>
+                        <div class="actions" style="margin-top: 15px; display: flex; gap: 8px; flex-wrap: wrap;">
+                            <button onclick="manageQuestions('${sid}')">⚙️ 管理题目</button>
+                            <button onclick="viewStats('${sid}')">📊 统计</button>
+                            ${statusActionHtml} 
+                            <button onclick="copyShareLink('${sid}')">📤 复制链接</button>
+                            <a href="/survey/${sid}" target="_blank" class="btn-link" style="text-decoration: none; padding: 5px 10px; border: 1px solid #ccc; border-radius: 4px; color: #333;">预览</a>
+                        </div>
+                    `;
+                    listDiv.appendChild(card);
+                });
+            } catch (err) {
+                console.error(err);
+                alert("加载问卷失败");
             }
-    
-          
-        surveys.forEach(survey => {
-            const sid = survey.survey_id || survey.id;
+        }
+        
+        async function createSurvey() {
+            const title = document.getElementById('survey-title').value;
+            const description = document.getElementById('survey-desc').value;
+            const allow_anonymous = document.getElementById('allow-anonymous').checked;
             
-            // 状态判断逻辑
-            let statusActionHtml = '';
-            if (!survey.is_published) {
-                // 未发布：显示发布按钮
-                statusActionHtml = `<button onclick="publishSurvey('${sid}')" style="background: #007bff; color: white;">🚀 发布</button>`;
-            } else if (survey.is_active) {
-                // 已发布且正在收集中：显示停止按钮
-                statusActionHtml = `<button onclick="closeSurvey('${sid}')" style="background: #dc3545; color: white;">⛔ 停止收集</button>`;
+            const res = await fetch('/api/surveys', {
+                method: 'POST',
+                headers: getAuthHeaders(),
+                body: JSON.stringify({title, description, allow_anonymous})
+            });
+            
+            if (res.ok) {
+                const data = await res.json();
+                const surveyId = data.survey_id;
+                
+                alert('基本信息创建成功，进入编辑页面');
+                window.location.href = `/create?id=${surveyId}`;
             } else {
-                // 已发布但已停止：显示已关闭标签
-                statusActionHtml = `<button disabled style="background: #666; color: white;">❌ 已停止</button>`;
+                const error = await res.json();
+                alert('创建失败: ' + (error.detail || '未知错误'));
             }
-        
-            const card = document.createElement('div');
-            card.className = 'survey-card';
-            card.style = "border: 1px solid #ddd; padding: 15px; margin: 10px 0; border-radius: 8px; background: white;";
-            card.innerHTML = `
-                <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-                    <div>
-                        <h3 style="margin-top: 0;">${survey.title}</h3>
-                        <p style="color: #666;">${survey.description || '无描述'}</p>
-                    </div>
-                    <span style="font-size: 12px; padding: 4px 8px; border-radius: 4px; background: #eee;">
-                        ${survey.is_published ? (survey.is_active ? '🟢 收集中' : '🔴 已停止') : '⚪ 草稿'}
-                    </span>
-                </div>
-                <div class="actions" style="margin-top: 15px; display: flex; gap: 8px; flex-wrap: wrap;">
-                    <button onclick="manageQuestions('${sid}')">⚙️ 管理题目</button>
-                    <button onclick="viewStats('${sid}')">📊 统计</button>
-                    ${statusActionHtml} 
-                    <button onclick="copyShareLink('${sid}')">📤 复制链接</button>
-                    <a href="/survey/${sid}" target="_blank" class="btn-link" style="text-decoration: none; padding: 5px 10px; border: 1px solid #ccc; border-radius: 4px; color: #333;">预览</a>
-                </div>
-            `;
-            listDiv.appendChild(card);
-        });
-        } catch (err) {
-            console.error(err);
-            alert("加载问卷失败");
         }
-    }
-    
-    async function createSurvey() {
-        const title = document.getElementById('survey-title').value;
-        const description = document.getElementById('survey-desc').value;
-        const allow_anonymous = document.getElementById('allow-anonymous').checked;
         
-        const res = await fetch('/api/surveys', {
-            method: 'POST',
-            headers: getAuthHeaders(),
-            body: JSON.stringify({title, description, allow_anonymous})
-        });
-        
-        if (res.ok) {
-            const data = await res.json();
-            const surveyId = data.survey_id;
-            
-            alert('基本信息创建成功，进入编辑页面');
-            window.location.href = `/create?id=${surveyId}`;
-        } else {
-            const error = await res.json();
-            alert('创建失败: ' + (error.detail || '未知错误'));
-        }
-    }
-    
-    async function publishSurvey(surveyId) {
-        const res = await fetch(`/api/surveys/${surveyId}/publish`, {
-            method: 'POST',
-            headers: getAuthHeaders()
-        });
-        
-        if (res.ok) {
-            alert('发布成功');
-            loadSurveys();
-        } else if (res.status === 401) {
-            logout();
-        } else {
-            alert("发布失败");
-        }
-    }
-    async function closeSurvey(surveyId) {
-        if (!confirm('确定要停止收集吗？停止后用户将无法填写，此操作不可撤销。')) return;
-    
-        try {
-            const res = await fetch(`/api/surveys/${surveyId}/close`, {
+        async function publishSurvey(surveyId) {
+            const res = await fetch(`/api/surveys/${surveyId}/publish`, {
                 method: 'POST',
                 headers: getAuthHeaders()
             });
-    
+            
             if (res.ok) {
-                alert('问卷已成功停止收集');
-                loadSurveys(); // 重新加载列表更新 UI
+                alert('发布成功');
+                loadSurveys();
+            } else if (res.status === 401) {
+                logout();
             } else {
-                const error = await res.json();
-                alert('操作失败: ' + (error.detail || '未知错误'));
+                alert("发布失败");
             }
-        } catch (err) {
-            console.error("停止问卷失败:", err);
-            alert("网络请求失败");
         }
-    }
-    
-    function logout() {
-        localStorage.removeItem('token');
-        location.reload();
-    }
-    
-    function showCreateForm() {
-        document.getElementById('modal-overlay').style.display = 'flex';
-    }
-    
-    function hideCreateForm() {
-        document.getElementById('create-form').style.display = 'none';
-    }
-    
-    function showRegister() {
-        document.getElementById('login-section').style.display = 'none';
-        document.getElementById('register-section').style.display = 'block';
-    }
-    
-    function hideRegister() {
-        document.getElementById('login-section').style.display = 'block';
-        document.getElementById('register-section').style.display = 'none';
-    }
-    
-    function manageQuestions(surveyId) {
-        window.location.href = `/create?id=${surveyId}`;
-    }
-    
-    function copyShareLink(id) {
-    const link = `${window.location.origin}/survey/${id}`;
-    navigator.clipboard.writeText(link);
-    alert("已复制分享链接：\n" + link);
-    }
+        
+        async function closeSurvey(surveyId) {
+            if (!confirm('确定要停止收集吗？停止后用户将无法填写，此操作不可撤销。')) return;
+        
+            try {
+                const res = await fetch(`/api/surveys/${surveyId}/close`, {
+                    method: 'POST',
+                    headers: getAuthHeaders()
+                });
+        
+                if (res.ok) {
+                    alert('问卷已成功停止收集');
+                    loadSurveys();
+                } else {
+                    const error = await res.json();
+                    alert('操作失败: ' + (error.detail || '未知错误'));
+                }
+            } catch (err) {
+                console.error("停止问卷失败:", err);
+                alert("网络请求失败");
+            }
+        }
+        
+        function logout() {
+            localStorage.removeItem('token');
+            location.reload();
+        }
+        
+        function showCreateForm() {
+            document.getElementById('modal-overlay').style.display = 'flex';
+            document.getElementById('survey-title').value = '';
+            document.getElementById('survey-desc').value = '';
+            document.getElementById('allow-anonymous').checked = false;
+        }
+        
+        function hideCreateForm() {
+            document.getElementById('modal-overlay').style.display = 'none';
+        }
+        
+        function showRegister() {
+            document.getElementById('login-section').style.display = 'none';
+            document.getElementById('register-section').style.display = 'block';
+        }
+        
+        function hideRegister() {
+            document.getElementById('login-section').style.display = 'block';
+            document.getElementById('register-section').style.display = 'none';
+        }
+        
+        function manageQuestions(surveyId) {
+            window.location.href = `/create?id=${surveyId}`;
+        }
+        
+        function copyShareLink(id) {
+            const link = `${window.location.origin}/survey/${id}`;
+            navigator.clipboard.writeText(link);
+            alert("已复制分享链接：\n" + link);
+        }
 
-    function viewStats(surveyId) {
-        window.location.href = `/stats/${surveyId}`;
-    }
-</script>
-
-
+        function viewStats(surveyId) {
+            window.location.href = `/stats/${surveyId}`;
+        }
+        
+        function goToLibrary() {
+            window.location.href = '/library';
+        }
+        
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        // 点击模态框背景关闭
+        document.addEventListener('click', function(event) {
+            const createModal = document.getElementById('modal-overlay');
+            if (event.target === createModal) {
+                hideCreateForm();
+            }
+        });
+    </script>
 </body>
 </html>
