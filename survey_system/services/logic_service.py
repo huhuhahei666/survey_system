@@ -25,10 +25,9 @@ class LogicService:
             elif hasattr(r, 'model_dump'): # Pydantic v2
                 logic_rules.append(r.model_dump())
             else:
-                # 最后的保底尝试转换
                 logic_rules.append(dict(r) if iter(r) else {})
     
-        # 1. 匹配 logic_rules (优先逻辑)
+        # 1. 匹配 logic_rules 
         for rule in logic_rules:
             # 确保拿到的是 dict 后的标准读取方式
             cond_type = rule.get('condition_type', 'option')
@@ -158,17 +157,17 @@ class LogicService:
 
 
 class SurveyService:
-    """问卷服务 - 修复跳转逻辑"""
+    """问卷服务"""
     
     @staticmethod
     async def get_questions_with_logic(survey_id: str, db):
-        """获取带跳转逻辑的题目列表（修复版）"""
+        """获取带跳转逻辑的题目列表"""
         # 获取问卷文档
         survey_doc = await db.surveys.find_one({"survey_id": survey_id})
         if not survey_doc:
             return []
         
-        # 使用 questions 字段（新格式）
+        # 使用 questions 字段
         question_refs = survey_doc.get("questions", [])
         if not question_refs:
             return []

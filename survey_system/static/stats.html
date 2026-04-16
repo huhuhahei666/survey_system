@@ -5,7 +5,7 @@
     <title>问卷统计</title>
     <link rel="stylesheet" href="/static/style.css">
 
-    <!-- ✅ 图表库 -->
+    <!--  图表库 -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
     <style>
@@ -186,7 +186,7 @@ function renderStats(data) {
             const labels = [];
             const counts = [];
             
-            // ⭐ 从 q.data 获取数据，而不是 q.options
+            // 从 q.data 获取数据，而不是 q.options
             const statData = q.data || [];
             
             html += `<canvas id="chart-${index}" height="120"></canvas>`;

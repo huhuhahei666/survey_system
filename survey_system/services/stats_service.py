@@ -6,7 +6,7 @@ from bson import ObjectId
 
 
 class StatsService:
-    """统计服务 (支持题库化架构)"""
+    """统计服务 """
     
     @staticmethod
     async def get_survey_stats(survey_id: str, db) -> Dict[str, Any]:
@@ -63,7 +63,7 @@ class StatsService:
         
         questions = []
         
-        # 优先使用 questions 字段（新格式）
+        # 优先使用 questions 字段
         if "questions" in survey_doc and survey_doc["questions"]:
             question_refs = survey_doc["questions"]
             # 按 order 排序
@@ -291,7 +291,7 @@ class StatsService:
     
     @staticmethod
     async def get_cross_survey_stats(question_id: str, db) -> Dict[str, Any]:
-        """跨问卷统计（需求八）"""
+        """跨问卷统计"""
         try:
             q_id = ObjectId(question_id)
         except:

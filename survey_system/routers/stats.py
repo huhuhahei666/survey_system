@@ -1,5 +1,3 @@
-# routers/stats.py
-
 from fastapi import APIRouter, HTTPException, Depends
 from bson import ObjectId
 from typing import List, Optional
@@ -11,9 +9,8 @@ from services.stats_service import StatsService
 # 保留原有的问卷统计路由
 router = APIRouter(prefix="/api/surveys/{survey_id}/stats", tags=["问卷统计"])
 
-# ⭐ 新增：独立的跨问卷统计路由
+# 新增：独立的跨问卷统计路由
 cross_stats_router = APIRouter(prefix="/api/stats", tags=["跨问卷统计"])
-
 
 @router.get("")
 async def get_survey_stats(
@@ -118,7 +115,6 @@ async def get_cross_survey_stats(
     current_user: Optional[dict] = Depends(get_current_user),
     db=Depends(get_db)
 ):
-    """需求八：跨问卷统计（不依赖 survey_id）"""
     
     try:
         q_id = ObjectId(question_id)

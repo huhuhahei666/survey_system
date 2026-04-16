@@ -9,7 +9,7 @@ from database import get_db
 
 router = APIRouter(prefix="/api/questions", tags=["题目库管理"])
 
-# ============ 1. 题库核心接口 (library.html 使用) ============
+# 题库核心接口 
 def convert_objectid_to_str(obj):
     """递归转换所有 ObjectId 为字符串"""
     if isinstance(obj, ObjectId):
@@ -31,7 +31,6 @@ async def get_library(
     current_user=Depends(get_current_user),
     db=Depends(get_db)
 ):
-    """需求一、二、七：获取题库"""
     
     query = {"is_latest": True}
     
@@ -55,8 +54,7 @@ async def get_library(
     cursor = db.questions.find(query).sort("created_at", -1)
     questions = await cursor.to_list(length=200)
     
-    
-    # ⭐ 使用递归转换函数，确保所有 ObjectId 都被转换
+    # 使用递归转换函数，确保所有 ObjectId 都被转换
     formatted_questions = []
     for q in questions:
         # 递归转换所有 ObjectId
@@ -87,7 +85,6 @@ async def get_question_history(
     question_id: str,
     db=Depends(get_db)
 ):
-    """需求四：查看题目的历史版本"""
     try:
         target = await db.questions.find_one({"_id": ObjectId(question_id)})
     except:
@@ -109,7 +106,7 @@ async def get_question_history(
     
     history = await cursor.to_list(length=50)
     
-    # ⭐ 关键：递归转换所有 ObjectId 为字符串
+    # 递归转换所有 ObjectId 为字符串
     formatted_history = []
     for h in history:
         h = convert_objectid_to_str(h)
@@ -139,7 +136,6 @@ async def get_question_usage(
     question_id: str,
     db=Depends(get_db)
 ):
-    """需求六：查看题目被哪些问卷使用"""
     try:
         q_id = ObjectId(question_id)
     except:
@@ -170,8 +166,8 @@ async def get_question_usage(
         "published_count": published_count,
         "surveys": usage
     }
-# ============ 2. 题目创建与版本化更新 ============
 
+# 题目创建与版本化更新
 @router.post("")
 async def create_question(
     question_data: QuestionCreate,
@@ -179,7 +175,6 @@ async def create_question(
     db=Depends(get_db)
 ):
     # 使用 model_dump(by_alias=True) 确保 Pydantic 所有的字段（包括 logic_rules）
-    # 都按照定义好的别名存入 MongoDB
     question_dict = question_data.model_dump(by_alias=True) 
     
     question_dict.update({
@@ -198,7 +193,7 @@ async def create_question(
     result = await db.questions.insert_one(question_dict)
     new_id = result.inserted_id
     
-    # 将 root_question_id 设为自己（作为系列第一版）
+    # 将 root_question_id 设为自己
     await db.questions.update_one({"_id": new_id}, {"$set": {"root_question_id": new_id}})
     
     return {"id": str(new_id), "message": "Question created in library"}
@@ -210,8 +205,6 @@ async def upgrade_question(
     current_user=Depends(get_current_user),
     db=Depends(get_db)
 ):
-    """需求三、五：修改题目时生成新版本"""
-    
     try:
         old_id = ObjectId(question_id)
     except:
@@ -255,15 +248,13 @@ async def upgrade_question(
     # 插入新版本
     result = await db.questions.insert_one(new_q_dict)
     
-    
-    
     return {
         "id": str(result.inserted_id),
         "version": new_version,
         "message": f"已创建新版本 V{new_version}"
     }
 
-# ============ 3. 与问卷的关联接口 (Survey 编辑器调用) ============
+# 与问卷的关联接口
 
 @router.post("/link-to-survey/{survey_id}")
 async def link_question_to_survey(
@@ -288,13 +279,9 @@ async def link_question_to_survey(
         "order": new_order
     }
 
-    # 3. 使用 $push 更新 'questions' 字段 (注意不是 question_ids)
+    # 3. 使用 $push 更新 'questions' 字段 
     await db.surveys.update_one(
         {"_id": survey["_id"]},
         {"$push": {"questions": new_ref}} 
     )
-    
-    # (可选) 为了兼容性，如果你其他地方还用了 question_ids，可以同时更新
-    # {"$push": {"questions": new_ref, "question_ids": ObjectId(question_id)}}
-
     return {"message": "Linked successfully", "order": new_order}

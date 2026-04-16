@@ -84,8 +84,8 @@ class Survey(BaseModel):
     title: str
     description: str = ""
     
-    # 关键修改：存储题目引用列表
-    # 需求三：问卷一旦发布，这里的 question_id 就不再改变，从而锁定版本
+    # 存储题目引用列表
+    # 问卷一旦发布，这里的 question_id 就不再改变，从而锁定版本
     questions: List[SurveyQuestionRef] = []
     
     allow_anonymous: bool = False
@@ -170,16 +170,16 @@ class Question(BaseModel):
     title: str
     options: List[Option] = []
     
-    # 需求一、二：题库与共享
+    # 题库与共享
     is_shared: bool = False  # 是否分享给他人使用
     tags: List[str] = []     # 题库分类标签
     
-    # 需求三、四、五：版本控制
+    # 版本控制
     version: int = Field(default=1) 
     parent_id: Optional[PyObjectId] = None  # 记录该题是从哪个题目 ID 改过来的
     is_latest: bool = True  # 是否为该系列的最新版本
     
-    # 问卷内的特定配置 (注意：逻辑规则和必填项通常随题目走，也可以移到 Survey 引用里)
+    # 问卷内的特定配置 
     is_required: bool = False
     validation: Optional[ValidationRule] = None
     logic_rules: List[LogicRule] = []
@@ -225,7 +225,6 @@ class QuestionResponse(BaseModel):
 # ============ 回答模型 ============
 class Answer(BaseModel):
     question_id: PyObjectId 
-    # 将其设为可选，允许前端不传，由后端在 submit_response 中补全
     root_question_id: Optional[PyObjectId] = None 
     answer: Any
     

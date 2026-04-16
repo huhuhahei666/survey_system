@@ -240,13 +240,13 @@
         </div>
     </div>
 
-    <!-- 需求七：可以管理题库，可以创建题目 -->
+    <!-- 管理题库，创建题目 -->
     <button class="create-btn" onclick="openCreateModal()">➕ 新建题目</button>
 
     <div class="library-layout">
         <aside class="sidebar">
             <div class="filter-section">
-                <h4>📂 查看范围（需求一、二）</h4>
+                <h4>📂 查看范围</h4>
                 <button class="nav-btn active" data-scope="my" onclick="setScope('my')">📁 我的题目</button>
                 <button class="nav-btn" data-scope="shared" onclick="setScope('shared')">👥 共享给我</button>
                 <button class="nav-btn" data-scope="all" onclick="setScope('all')">🌐 全部题目</button>
@@ -392,7 +392,7 @@
         };
     }
 
-    // 需求一、七：加载题库
+    // 加载题库
     async function loadQuestions() {
         const listDiv = document.getElementById('questions-list');
         listDiv.innerHTML = '<div style="text-align: center; padding: 40px; color: #999;">加载中...</div>';
@@ -508,7 +508,7 @@
         loadQuestions();
     }
 
-    // 需求一、七：创建新题目
+    // 创建新题目
     function openCreateModal() {
         document.getElementById('modal-title').textContent = '新建题目';
         document.getElementById('question-id').value = '';
@@ -522,7 +522,7 @@
         document.getElementById('question-modal').style.display = 'flex';
     }
 
-    // 需求三、五：编辑题目（自动创建新版本）
+    // 编辑题目（自动创建新版本）
     function editQuestion(qId) {
         const q = allQuestions.find(item => (item._id || item.id) === qId);
         if (!q) return;
@@ -604,7 +604,7 @@
         let url = '/api/questions';
         let method = 'POST';
         
-        // ⭐ 关键：如果有 parentId，说明是编辑现有题目，应该调用 upgrade 接口创建新版本
+        // 如果有 parentId，说明是编辑现有题目，应该调用 upgrade 接口创建新版本
         if (parentId) {
             url = `/api/questions/${parentId}/upgrade`;
             method = 'PUT';
@@ -632,7 +632,7 @@
         }
     }
 
-    // 需求四：查看版本历史
+    // 查看版本历史
     async function viewHistory(qId) {
         document.getElementById('history-modal').style.display = 'flex';
         const content = document.getElementById('history-content');
@@ -671,7 +671,7 @@
         }
     }
 
-    // 需求六：查看使用情况
+    // 查看使用情况
     async function viewUsage(qId) {
         document.getElementById('usage-modal').style.display = 'flex';
         const content = document.getElementById('usage-content');
@@ -715,7 +715,7 @@
         }
     }
 
-    // 需求八：跨问卷统计
+    // 跨问卷统计
     async function viewCrossStats(qId) {
         document.getElementById('cross-stats-modal').style.display = 'flex';
         const content = document.getElementById('cross-stats-content');

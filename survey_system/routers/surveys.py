@@ -76,8 +76,8 @@ async def get_survey(
     current_user=Depends(get_current_user),
     db=Depends(get_db)
 ):
-    """获取问卷详情 (管理端使用)"""
-    # 这个方法需要返回包含题目数量、回答数量的统计信息
+    """获取问卷详情 """
+    # 返回包含题目数量、回答数量的统计信息
     survey_with_stats = await SurveyService.get_survey_with_stats(survey_id, db)
     
     if not survey_with_stats:
@@ -117,7 +117,7 @@ async def publish_survey(
 ):
     """发布问卷"""
     try:
-        # 重构后的发布逻辑会检查 question_ids 是否为空
+        # 检查 question_ids 是否为空
         await SurveyService.publish_survey(survey_id, current_user["_id"], db)
         return {"message": "Survey published successfully"}
     except PermissionError:
@@ -155,13 +155,10 @@ def clean_mongo_dict(data):
 
 @router.get("/public/{survey_id}")
 async def get_public_survey(survey_id: str, db=Depends(get_db)):
-    """获取公开问卷（已通过 Service 层彻底清理 ObjectId）"""
+    """获取公开问卷"""
     try:
-        # Service 层现在返回的是纯字符串 ID 的字典
+        # Service 层返回的是纯字符串 ID 的字典
         result = await SurveyService.get_public_survey_with_questions(survey_id, db)
-        
-        # 即使 Service 层已经处理了，为了保险可以再调用一次清理
-        # 但如果按照上面的修改，这里直接 return result 即可
         return result
     except ValueError as e:
         raise HTTPException(status_code=403, detail=str(e))
@@ -208,7 +205,6 @@ async def get_survey_questions(
         
     questions = await SurveyService.get_questions_with_logic(survey_id, db)
     
-    # --- 核心修复代码 ---
     formatted_questions = []
     for q in questions:
         # 转换主键
@@ -219,7 +215,7 @@ async def get_survey_questions(
         if "parent_id" in q: q["parent_id"] = str(q["parent_id"])
         if "root_question_id" in q: q["root_question_id"] = str(q["root_question_id"])
         
-        # 删除原始的 _id (ObjectId对象)，避免序列化错误
+        # 删除原始的 _id ，避免序列化错误
         if "_id" in q: del q["_id"]
         
         formatted_questions.append(q)
@@ -232,7 +228,7 @@ class QuestionBatchSave(BaseModel):
 @router.put("/{survey_id}/questions/batch")
 async def save_survey_questions_batch(
     survey_id: str,
-    data: dict,  # ⭐ 使用 dict 接收
+    data: dict,  # 使用 dict 接收
     current_user=Depends(get_current_user),
     db=Depends(get_db)
 ):
@@ -242,25 +238,22 @@ async def save_survey_questions_batch(
 
     questions_data = data.get("questions", [])
     
-    
     final_question_refs = []
     
     for idx, q_data in enumerate(questions_data):
         q_id = q_data.get('id') or q_data.get('_id')
         
-        # ⭐ 获取 logic_rules
+        # 获取 logic_rules
         logic_rules = q_data.get('logic_rules', [])
         
-      
-        
-        # ⭐ 构建更新数据，包含 logic_rules
+        # 构建更新数据，包含 logic_rules
         update_data = {
             "title": q_data.get('title', ''),
             "type": q_data.get('type', 'text'),
             "is_required": q_data.get('is_required', False),
             "options": q_data.get('options', []),
             "validation": q_data.get('validation'),
-            "logic_rules": logic_rules,  # ⭐ 关键：添加 logic_rules
+            "logic_rules": logic_rules,  # 添加 logic_rules
             "updated_at": datetime.now()
         }
         
@@ -282,7 +275,7 @@ async def save_survey_questions_batch(
             except:
                 target_id = ObjectId()
             
-            # ⭐ 更新已有题目，确保包含 logic_rules
+            # 更新已有题目，确保包含 logic_rules
             result = await db.questions.update_one(
                 {"_id": target_id},
                 {"$set": update_data}

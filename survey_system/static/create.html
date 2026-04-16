@@ -458,8 +458,6 @@
             renderLogic(question);
         }
         
-        // ============ 以下是原有函数，保持不变 ============
-        
         function renderOptions(question) {
             const container = document.getElementById(`options-${question.id || question._id}`);
             if (!container) return;
@@ -741,15 +739,8 @@
         }
         
         // ============ 修改：保存时使用 questions 字段 ============
-        // create.html - 修改保存函数
         async function saveAllQuestionsWithoutRedirect() {
             const token = localStorage.getItem('token');
-            
-            // ⭐ 添加调试日志
-            console.log('=== 准备保存的题目数据 ===');
-            questions.forEach((q, i) => {
-                console.log(`[${i}] ${q.title} - logic_rules:`, q.logic_rules);
-            });
             
             // 确保每个题目都有正确的字段
             const cleanQuestions = questions.map((q, idx) => {
@@ -760,12 +751,10 @@
                     is_required: q.is_required || false,
                     options: q.options || [],
                     validation: q.validation || {},
-                    logic_rules: q.logic_rules || [],  // ⭐ 确保有默认值
+                    logic_rules: q.logic_rules || [],  // 确保有默认值
                     order: idx + 1
                 };
             });
-            
-            console.log('=== 清理后的题目数据 ===', cleanQuestions);
             
             const res = await fetch(`/api/surveys/${surveyId}/questions/batch`, {
                 method: 'PUT',
@@ -829,7 +818,7 @@
             return div.innerHTML;
         }
         
-        // ============ 新增：题库相关函数 ============
+        // ============ 题库相关函数 ============
         
         function openLibraryModal() {
             document.getElementById('library-modal').style.display = 'flex';

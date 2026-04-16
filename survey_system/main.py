@@ -133,7 +133,6 @@ async def serve_library():
 
 @app.get("/question/new")
 async def question_new_page():
-    # 这里如果没有单独的 question_new.html，可以先返回 library.html
     return FileResponse(static_dir / "library.html")
 # ============ API 健康检查 ============
 
@@ -146,5 +145,4 @@ async def health_check():
         "static_files": static_dir.exists()
     }
 
-# ============ 错误处理 ============
 

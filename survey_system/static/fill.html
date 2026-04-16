@@ -168,13 +168,13 @@
                 if (res.ok) {
                     surveyData = await res.json();
                     questions = surveyData.questions;
-                    // ⭐ 使用 order 字段排序（兼容 question_order）
+                    // 使用 order 字段排序
                     questions.sort((a, b) => {
                         const orderA = a.order !== undefined ? a.order : a.question_order;
                         const orderB = b.order !== undefined ? b.order : b.question_order;
                         return orderA - orderB;
                     });
-                    // ⭐ 确保每个题目都有 order 字段
+                    // 确保每个题目都有 order 字段
                     questions.forEach((q, idx) => {
                         if (q.order === undefined && q.question_order === undefined) {
                             q.order = idx;

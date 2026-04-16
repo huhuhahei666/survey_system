@@ -32,7 +32,7 @@ async def submit_response(
     if deadline and deadline < datetime.now():
         raise HTTPException(status_code=403, detail="Survey has expired")
     
-    # 3. 获取该问卷引用的所有有序题目 (题库引用模式)
+    # 3. 获取该问卷引用的所有有序题目
     # 使用 SurveyService 获取排序后的题目，因为 LogicService 依赖物理顺序判断默认下一题
     questions = await SurveyService.get_questions_with_logic(survey_id, db)
     
@@ -61,7 +61,7 @@ async def submit_response(
             })
     
     # 5. 保存回答
-    # 逻辑：匿名问卷不记录 user_id，否则记录
+    # 匿名问卷不记录 user_id，否则记录
     user_id = None
     if not survey.get("allow_anonymous", False):
         if not current_user:
@@ -73,7 +73,7 @@ async def submit_response(
         "user_id": user_id,
         "answers": processed_answers,
         "submitted_at": datetime.now(),
-        "client_info": {} # 可选：记录浏览器/IP等
+        "client_info": {} 
     }
     
     result = await db.responses.insert_one(response)
@@ -102,7 +102,6 @@ async def get_next_question(
         raise HTTPException(status_code=404, detail="Question not found")
     
     # 3. 调用逻辑服务计算下一题
-    # 注意：在 SurveyService 中实现的 get_next_question_after_answer 已经适配了题库模式
     from services.survey_service import SurveyService
     next_question = await SurveyService.get_next_question_after_answer(
         current_question, answer, survey_id, db
@@ -111,7 +110,7 @@ async def get_next_question(
     if next_question:
         # 序列化 ID 供前端使用
         next_question["_id"] = str(next_question["_id"])
-        # 在题库模式下，题目本身不存 survey_id，此处可以动态补上
+        # 在题库模式下，题目本身不存 survey_id，此处动态补上
         next_question["survey_id"] = survey_id
         return next_question
     

@@ -36,7 +36,7 @@ class SurveyService:
         characters = string.ascii_lowercase + string.digits
         return ''.join(random.choices(characters, k=length))
 
-    # ==================== 题库管理 (Library Management) ====================
+    # ==================== 题库管理  ====================
 
     @staticmethod
     async def save_question_to_library(
@@ -110,7 +110,7 @@ class SurveyService:
         cursor = db.questions.find(query).sort("created_at", -1)
         return [doc async for doc in cursor]
 
-    # ==================== 问卷管理 (Survey Management) ====================
+    # ==================== 问卷管理====================
 
     @staticmethod
     async def create_survey(
@@ -118,12 +118,12 @@ class SurveyService:
         user_id: ObjectId,
         db
     ) -> Survey:
-        """创建问卷（增强版：支持直接保存新题目）"""
+        """创建问卷"""
         
         final_question_refs = []
         
         # 1. 处理题目来源
-        # 场景 A: 从题库选择的 ID (question_ids)
+        # 从题库选择的 ID (question_ids)
         if hasattr(survey_data, 'question_ids') and survey_data.question_ids:
             for idx, q_id in enumerate(survey_data.question_ids):
                 final_question_refs.append(SurveyQuestionRef(
@@ -131,8 +131,6 @@ class SurveyService:
                     order=idx + 1
                 ))
 
-        # 场景 B: 如果前端传的是具体的题目对象列表 (假设你扩展了 SurveyCreate 模型)
-        # 如果你希望在保存问卷时自动保存新题目到库：
         if hasattr(survey_data, 'questions') and isinstance(survey_data.questions, list):
             for idx, q_item in enumerate(survey_data.questions):
                 # 如果是新题目对象(QuestionCreate)，先存入题库
@@ -162,7 +160,7 @@ class SurveyService:
 
     @staticmethod
     async def get_survey_full_details(survey_id: str, db) -> Optional[Dict[str, Any]]:
-        """获取问卷完整内容（彻底修复 ObjectId 问题）"""
+        """获取问卷完整内容"""
         survey_doc = await db.surveys.find_one({"survey_id": survey_id})
         if not survey_doc:
             return None
@@ -185,8 +183,8 @@ class SurveyService:
                     if q_id_str in q_map:
                         q = q_map[q_id_str].copy()
                         q["id"] = q_id_str
-                        q["order"] = ref.get("order", 0)  # ⭐ 设置 order
-                        q["question_order"] = ref.get("order", 0)  # ⭐ 兼容字段
+                        q["order"] = ref.get("order", 0)  # 设置 order
+                        q["question_order"] = ref.get("order", 0)  # 兼容字段
                         ordered_questions.append(q)
     
         # 2. 回填题目列表
@@ -203,14 +201,14 @@ class SurveyService:
     @staticmethod
     async def get_question_usage(question_id: ObjectId, db) -> List[Dict]:
         """查看题目被哪些问卷使用"""
-        # ⭐ 使用 questions.question_id 查询
+        # 使用 questions.question_id 查询
         cursor = db.surveys.find(
             {"questions.question_id": question_id},
             {"title": 1, "survey_id": 1, "is_published": 1}
         )
         return [{"title": d["title"], "survey_id": d["survey_id"]} async for d in cursor]
 
-    # ==================== 填写与统计 (Response & Stats) ====================
+    # ==================== 填写与统计 ====================
 
     @staticmethod
     async def submit_response(
@@ -230,7 +228,7 @@ class SurveyService:
             # 即使前端没传 root_question_id，后端在这里补齐
             q_doc = await db.questions.find_one({"_id": ObjectId(ans.question_id)})
             
-            # 核心逻辑：找父级 ID，找不到就用当前 ID 作为 root
+            # 找父级 ID，找不到就用当前 ID 作为 root
             root_id = q_doc.get("parent_id") or q_doc["_id"] if q_doc else ans.question_id
             
             enriched_answers.append({
@@ -241,7 +239,7 @@ class SurveyService:
     
         # 3. 构造 Response 文档
         new_response = {
-            "survey_id": survey_doc["_id"],  # 注意：这里存的是 ObjectId
+            "survey_id": survey_doc["_id"],  
             "user_id": user_id,
             "answers": enriched_answers,
             "submitted_at": datetime.now()
@@ -252,7 +250,7 @@ class SurveyService:
 
     @staticmethod
     async def get_cross_survey_stats(root_question_id: ObjectId, db) -> Dict[str, Any]:
-        """跨问卷统计（支持版本聚合）"""
+        """跨问卷统计"""
         # 如果传入的是某个版本的 ID，先溯源到根 ID
         q_info = await db.questions.find_one({"_id": root_question_id})
         actual_root_id = q_info.get("parent_id") or root_question_id if q_info else root_question_id
@@ -331,7 +329,7 @@ class SurveyService:
                 "survey_id": s["_id"]
             })
             
-            # 如果查不到，尝试用短码查询（兼容旧数据）
+            # 如果查不到，尝试用短码查询
             if response_count == 0:
                 response_count = await db.responses.count_documents({
                     "survey_id": s.get("survey_id")
@@ -389,7 +387,7 @@ class SurveyService:
         if not survey_doc:
             return []
         
-        # ⭐ 使用 questions 字段
+        # 使用 questions 字段
         question_refs = survey_doc.get("questions", [])
         question_refs.sort(key=lambda x: x.get("order", 0))
         
@@ -409,7 +407,7 @@ class SurveyService:
         db
     ):
         """
-        重构版：获取下一题
+        获取下一题
         """
         # 获取该问卷环境下排序后的题目序列
         questions = await SurveyService.get_questions_with_logic(survey_id, db)
@@ -424,7 +422,7 @@ class SurveyService:
             return None
         
         survey_doc["id"] = str(survey_doc["_id"])
-        # ⭐ 使用 questions 字段
+        # 使用 questions 字段
         survey_doc["question_count"] = len(survey_doc.get("questions", []))
         survey_doc["response_count"] = await db.responses.count_documents(
             {"survey_id": survey_doc["_id"]}
@@ -464,6 +462,5 @@ class SurveyService:
                 q["logic_rules"] = []
         
         result["questions"] = questions
-        
         
         return result
